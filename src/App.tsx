@@ -9,6 +9,12 @@ const injuryOptions = [
   'נפגעתי ממכונית',
 ] as const
 
+const safetyOptions: { value: SafetyChoice; label: string }[] = [
+  { value: 'yes', label: 'כן' },
+  { value: 'no', label: 'לא' },
+  { value: 'other', label: 'אחר' },
+]
+
 type SafetyChoice = 'yes' | 'no' | 'other'
 type QuestionFilter = 'all' | 'feeling_safe' | 'injured_crossing'
 type Answers = {
@@ -22,6 +28,21 @@ type ResponseRow = {
 }
 
 const PAGE_SIZE = 25
+
+function moveRovingFocus(
+  event: React.KeyboardEvent<HTMLInputElement>,
+  options: Array<HTMLInputElement | null>,
+  currentIndex: number,
+  setActiveIndex: (index: number) => void,
+) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+
+  event.preventDefault()
+  const direction = event.key === 'ArrowDown' ? 1 : -1
+  const nextIndex = (currentIndex + direction + options.length) % options.length
+  setActiveIndex(nextIndex)
+  options[nextIndex]?.focus()
+}
 
 function App() {
   const [view, setView] = useState<'survey' | 'admin'>('survey')
@@ -73,9 +94,17 @@ function Survey({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const safetyYesRef = useRef<HTMLInputElement>(null)
+  const [activeSafetyOption, setActiveSafetyOption] = useState(0)
+  const [activeInjuryOption, setActiveInjuryOption] = useState(0)
+  const safetyOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const injuryOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const otherTextRef = useRef<HTMLInputElement>(null)
-  const injuryFirstRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (safetyChoice === 'other') {
+      otherTextRef.current?.focus()
+    }
+  }, [safetyChoice])
 
   function toggleInjury(value: string) {
     setInjuryChoices((current) =>
@@ -102,11 +131,11 @@ function Survey({
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
       if (nextErrors.feeling_safe) {
-        safetyYesRef.current?.focus()
+        safetyOptionRefs.current[activeSafetyOption]?.focus()
       } else if (nextErrors.other_text) {
         otherTextRef.current?.focus()
       } else {
-        injuryFirstRef.current?.focus()
+        injuryOptionRefs.current[activeInjuryOption]?.focus()
       }
       return
     }
@@ -168,65 +197,49 @@ function Survey({
           className="question"
           aria-describedby={errors.feeling_safe ? 'safe-error' : undefined}
         >
-          <legend>
+          <legend tabIndex={0} aria-describedby="safe-hint">
             האם אתה מרגיש בטוח לחצות כביש לבד? <span>(חובה)</span>
           </legend>
+          <p className="question-hint" id="safe-hint">
+            לחצי Tab כדי לעבור לתשובות. השתמשי בחיצים למעבר ביניהן וברווח
+            לבחירה. בחירה ב״אחר״ תעביר אותך לשדה הפירוט.
+          </p>
           <div className="option-list">
-            <label className="option">
-              <input
-                ref={safetyYesRef}
-                type="radio"
-                name="feeling_safe"
-                value="yes"
-                checked={safetyChoice === 'yes'}
-                required
-                aria-invalid={Boolean(errors.feeling_safe)}
-                aria-describedby={
-                  errors.feeling_safe ? 'safe-error' : undefined
-                }
-                onChange={() => {
-                  setSafetyChoice('yes')
-                  setErrors((current) => ({ ...current, feeling_safe: '' }))
-                }}
-              />
-              <span>כן</span>
-            </label>
-            <label className="option">
-              <input
-                type="radio"
-                name="feeling_safe"
-                value="no"
-                checked={safetyChoice === 'no'}
-                required
-                aria-invalid={Boolean(errors.feeling_safe)}
-                aria-describedby={
-                  errors.feeling_safe ? 'safe-error' : undefined
-                }
-                onChange={() => {
-                  setSafetyChoice('no')
-                  setErrors((current) => ({ ...current, feeling_safe: '' }))
-                }}
-              />
-              <span>לא</span>
-            </label>
-            <label className="option">
-              <input
-                type="radio"
-                name="feeling_safe"
-                value="other"
-                checked={safetyChoice === 'other'}
-                required
-                aria-invalid={Boolean(errors.feeling_safe)}
-                aria-describedby={
-                  errors.feeling_safe ? 'safe-error' : undefined
-                }
-                onChange={() => {
-                  setSafetyChoice('other')
-                  setErrors((current) => ({ ...current, feeling_safe: '' }))
-                }}
-              />
-              <span>אחר</span>
-            </label>
+            {safetyOptions.map((option, index) => (
+              <label className="option" key={option.value}>
+                <input
+                  ref={(element) => {
+                    safetyOptionRefs.current[index] = element
+                  }}
+                  type="radio"
+                  name="feeling_safe"
+                  value={option.value}
+                  checked={safetyChoice === option.value}
+                  tabIndex={activeSafetyOption === index ? 0 : -1}
+                  required
+                  aria-invalid={Boolean(errors.feeling_safe)}
+                  aria-describedby={
+                    errors.feeling_safe
+                      ? 'safe-hint safe-error'
+                      : 'safe-hint'
+                  }
+                  onFocus={() => setActiveSafetyOption(index)}
+                  onKeyDown={(event) =>
+                    moveRovingFocus(
+                      event,
+                      safetyOptionRefs.current,
+                      index,
+                      setActiveSafetyOption,
+                    )
+                  }
+                  onChange={() => {
+                    setSafetyChoice(option.value)
+                    setErrors((current) => ({ ...current, feeling_safe: '' }))
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
           </div>
           {safetyChoice === 'other' && (
             <div className="other-field">
@@ -265,20 +278,39 @@ function Survey({
             errors.injured_crossing ? 'injury-error' : undefined
           }
         >
-          <legend>האם נפגעת בחציית כביש? <span>(חובה)</span></legend>
-          <p className="question-hint">אפשר לבחור תשובה אחת או יותר.</p>
+          <legend tabIndex={0} aria-describedby="injury-hint">
+            האם נפגעת בחציית כביש? <span>(חובה)</span>
+          </legend>
+          <p className="question-hint" id="injury-hint">
+            אפשר לבחור כמה תשובות. לחצי Tab כדי לעבור לתשובות, השתמשי בחיצים
+            למעבר ביניהן וברווח לסימון או להסרת סימון.
+          </p>
           <div className="option-list">
             {injuryOptions.map((option, index) => (
               <label className="option" key={option}>
                 <input
-                  ref={index === 0 ? injuryFirstRef : undefined}
+                  ref={(element) => {
+                    injuryOptionRefs.current[index] = element
+                  }}
                   type="checkbox"
                   name="injured_crossing"
                   value={option}
                   checked={injuryChoices.includes(option)}
+                  tabIndex={activeInjuryOption === index ? 0 : -1}
                   aria-invalid={Boolean(errors.injured_crossing)}
                   aria-describedby={
-                    errors.injured_crossing ? 'injury-error' : undefined
+                    errors.injured_crossing
+                      ? 'injury-hint injury-error'
+                      : 'injury-hint'
+                  }
+                  onFocus={() => setActiveInjuryOption(index)}
+                  onKeyDown={(event) =>
+                    moveRovingFocus(
+                      event,
+                      injuryOptionRefs.current,
+                      index,
+                      setActiveInjuryOption,
+                    )
                   }
                   onChange={() => {
                     toggleInjury(option)
