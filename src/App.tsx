@@ -231,13 +231,9 @@ function Survey({
           className="question"
           aria-describedby={errors.feeling_safe ? 'safe-error' : undefined}
         >
-          <legend tabIndex={0} aria-describedby="safe-hint">
+          <legend tabIndex={0}>
             האם אתה מרגיש בטוח לחצות כביש לבד? <span>(חובה)</span>
           </legend>
-          <p className="question-hint" id="safe-hint">
-            לחצי Tab כדי לעבור לתשובות. השתמשי בחיצים למעבר ביניהן וברווח
-            לבחירה. בחירה ב״אחר״ תעביר אותך לשדה הפירוט.
-          </p>
           <div className="option-list">
             {safetyOptions.map((option, index) => (
               <label className="option" key={option.value}>
@@ -253,9 +249,7 @@ function Survey({
                   required
                   aria-invalid={Boolean(errors.feeling_safe)}
                   aria-describedby={
-                    errors.feeling_safe
-                      ? 'safe-hint safe-error'
-                      : 'safe-hint'
+                    errors.feeling_safe ? 'safe-error' : undefined
                   }
                   onFocus={() => setActiveSafetyOption(index)}
                   onKeyDown={(event) =>
@@ -316,8 +310,7 @@ function Survey({
             האם נפגעת בחציית כביש? <span>(חובה)</span>
           </legend>
           <p className="question-hint" id="injury-hint">
-            אפשר לבחור כמה תשובות. לחצי Tab כדי לעבור לתשובות, השתמשי בחיצים
-            למעבר ביניהן וברווח לסימון או להסרת סימון.
+            אפשר לבחור כמה תשובות.
           </p>
           <div className="option-list">
             {injuryOptions.map((option, index) => (
