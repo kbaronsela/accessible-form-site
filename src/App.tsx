@@ -45,11 +45,36 @@ function moveRovingFocus(
 }
 
 function App() {
-  const [view, setView] = useState<'survey' | 'admin'>('survey')
+  const [view, setView] = useState<'survey' | 'admin'>(() =>
+    window.location.hash === '#/admin' ? 'admin' : 'survey',
+  )
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     headingRef.current?.focus()
+  }, [view])
+
+  useEffect(() => {
+    function syncViewFromLocation() {
+      if (window.location.hash === '#/admin') {
+        setView('admin')
+      } else if (
+        window.location.hash === '' ||
+        window.location.hash === '#/survey'
+      ) {
+        setView('survey')
+      }
+    }
+
+    window.addEventListener('hashchange', syncViewFromLocation)
+    return () => window.removeEventListener('hashchange', syncViewFromLocation)
+  }, [])
+
+  useEffect(() => {
+    document.title =
+      view === 'survey'
+        ? 'שאלון – בטיחות בחציית כביש'
+        : 'ניהול שאלון – בטיחות בחציית כביש'
   }, [view])
 
   return (
@@ -57,18 +82,18 @@ function App() {
       <a className="skip-link" href="#main-content">
         דילוג לתוכן הראשי
       </a>
-      <header className="site-header">
-        <p className="site-title">שאלון נגיש</p>
-        <nav aria-label="ניווט ראשי">
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => setView(view === 'survey' ? 'admin' : 'survey')}
-          >
-            {view === 'survey' ? 'כניסה למנהלת' : 'חזרה לשאלון'}
-          </button>
-        </nav>
-      </header>
+      {view === 'admin' && (
+        <header className="site-header">
+          <nav aria-label="ניווט ראשי">
+            <a
+              className="text-button"
+              href={window.location.pathname + window.location.search}
+            >
+              חזרה לשאלון
+            </a>
+          </nav>
+        </header>
+      )}
       <main id="main-content" className="page-shell">
         {view === 'survey' ? (
           <Survey headingRef={headingRef} />

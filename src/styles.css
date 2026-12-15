@@ -72,12 +72,6 @@ select {
   border-bottom: 1px solid #d5dde5;
 }
 
-.site-title {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-
 .text-button {
   min-height: 44px;
   padding: 0.45rem 0.7rem;
