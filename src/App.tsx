@@ -1994,8 +1994,16 @@ function Admin({
         'sep=;',
         ...exportRows.map((row) => row.map(csvCell).join(';')),
       ].join('\r\n')
-      const file = new Blob(['\uFEFF', csvContent], {
-        type: 'text/csv;charset=utf-8',
+      const csvBytes = new Uint8Array(csvContent.length * 2 + 2)
+      csvBytes[0] = 0xff
+      csvBytes[1] = 0xfe
+      for (let index = 0; index < csvContent.length; index += 1) {
+        const codeUnit = csvContent.charCodeAt(index)
+        csvBytes[index * 2 + 2] = codeUnit & 0xff
+        csvBytes[index * 2 + 3] = codeUnit >> 8
+      }
+      const file = new Blob([csvBytes], {
+        type: 'text/csv;charset=utf-16le',
       })
       const downloadUrl = URL.createObjectURL(file)
       const downloadLink = document.createElement('a')
