@@ -1555,6 +1555,7 @@ function Admin({
   headingRef: React.RefObject<HTMLHeadingElement | null>
 }) {
   const [session, setSession] = useState<Session | null>(null)
+  const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -1564,6 +1565,7 @@ function Admin({
   const [passwordError, setPasswordError] = useState('')
   const [loginNotice, setLoginNotice] = useState('')
   const [loginError, setLoginError] = useState('')
+  const [magicLinkError, setMagicLinkError] = useState('')
   const [sendingMagicLink, setSendingMagicLink] = useState(false)
   const emailInputRef = useRef<HTMLInputElement>(null)
   const [rows, setRows] = useState<ResponseRow[]>([])
@@ -1718,17 +1720,38 @@ function Admin({
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoginError('')
-    setLoginNotice('')
     if (!supabase) return
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      setLoginError('ההתחברות נכשלה. בדקי את כתובת הדוא״ל והסיסמה.')
+    try {
+      const { data, error } = await supabase.functions.invoke<{
+        access_token: string
+        refresh_token: string
+      }>('admin-login', {
+        body: { username: username.trim(), password },
+      })
+
+      if (error || !data?.access_token || !data.refresh_token) {
+        if (error) console.error('Admin password sign-in failed:', error)
+        setLoginError('ההתחברות נכשלה. בדקי את שם המשתמש והסיסמה.')
+        return
+      }
+
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+      })
+      if (sessionError) {
+        console.error('Failed to establish admin session:', sessionError)
+        setLoginError('ההתחברות נכשלה. נסי שוב.')
+      }
+    } catch (error) {
+      console.error('Admin password sign-in failed:', error)
+      setLoginError('ההתחברות נכשלה. בדקי את שם המשתמש והסיסמה.')
     }
   }
 
   async function handleSendMagicLink() {
-    setLoginError('')
+    setMagicLinkError('')
     setLoginNotice('')
     if (!emailInputRef.current?.reportValidity() || !supabase) return
 
@@ -1748,7 +1771,9 @@ function Admin({
 
       if (error) {
         console.error('Failed to send admin sign-in link:', error)
-        setLoginError('לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.')
+        setMagicLinkError(
+          'לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.',
+        )
         return
       }
 
@@ -1757,7 +1782,9 @@ function Admin({
       )
     } catch (error) {
       console.error('Failed to send admin sign-in link:', error)
-      setLoginError('לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.')
+      setMagicLinkError(
+        'לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.',
+      )
     } finally {
       setSendingMagicLink(false)
     }
@@ -1930,53 +1957,78 @@ function Admin({
           אזור המנהלת יהיה זמין לאחר הגדרת החיבור ל-Supabase.
         </p>
       ) : !session ? (
-        <form className="login-form" onSubmit={handleLogin}>
-          <p>התחברי כדי לצפות בתשובות השאלון.</p>
-          <div className="form-field">
-            <label htmlFor="admin-email">כתובת דוא״ל</label>
-            <input
-              id="admin-email"
-              ref={emailInputRef}
-              type="email"
-              autoComplete="username"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="admin-password">סיסמה</label>
-            <input
-              id="admin-password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </div>
-          {loginError && (
-            <p className="field-error" role="alert">
-              {loginError}
+        <>
+          <form className="login-form" onSubmit={handleLogin}>
+            <p>
+              התחברי עם שם המשתמש admin והסיסמה, או בקשי קישור התחברות למייל.
             </p>
-          )}
-          <button className="primary-button" type="submit">
-            כניסה
-          </button>
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={handleSendMagicLink}
-            disabled={sendingMagicLink}
-          >
-            {sendingMagicLink ? 'שולח קישור…' : 'שליחת קישור התחברות למייל'}
-          </button>
-          {loginNotice && (
-            <p className="notice" role="status" aria-live="polite">
-              {loginNotice}
-            </p>
-          )}
-        </form>
+            <div className="form-field">
+              <label htmlFor="admin-username">שם משתמש</label>
+              <input
+                id="admin-username"
+                type="text"
+                autoComplete="username"
+                placeholder="admin"
+                required
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="admin-password">סיסמה</label>
+              <input
+                id="admin-password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+            {loginError && (
+              <p className="field-error" role="alert">
+                {loginError}
+              </p>
+            )}
+            <button className="primary-button" type="submit">
+              כניסה
+            </button>
+          </form>
+          <div className="login-form">
+            <div className="form-field">
+              <label htmlFor="admin-email">
+                כתובת דוא״ל לקבלת קישור התחברות
+              </label>
+              <input
+                id="admin-email"
+                ref={emailInputRef}
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={handleSendMagicLink}
+              disabled={sendingMagicLink}
+            >
+              {sendingMagicLink ? 'שולח קישור…' : 'שליחת קישור התחברות למייל'}
+            </button>
+            {magicLinkError && (
+              <p className="field-error" role="alert">
+                {magicLinkError}
+              </p>
+            )}
+            {loginNotice && (
+              <p className="notice" role="status" aria-live="polite">
+                {loginNotice}
+              </p>
+            )}
+          </div>
+        </>
       ) : (
         <>
           <div className="admin-toolbar">
