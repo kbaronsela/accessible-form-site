@@ -8,6 +8,11 @@ const injuryOptions = [
   'הייתי קרוב לפגיעה',
   'נפגעתי ממכונית',
 ] as const
+const crossingOptions = [
+  'תמיד כן',
+  'אף פעם לא',
+  'לעיתים כן ולעיתים לא',
+] as const
 
 const safetyOptions: { value: SafetyChoice; label: string }[] = [
   { value: 'yes', label: 'כן' },
@@ -16,9 +21,17 @@ const safetyOptions: { value: SafetyChoice; label: string }[] = [
 ]
 
 type SafetyChoice = 'yes' | 'no' | 'other'
-type QuestionFilter = 'all' | 'feeling_safe' | 'injured_crossing'
+type CrossingChoice = (typeof crossingOptions)[number]
+type QuestionFilter =
+  | 'all'
+  | 'feeling_safe'
+  | 'crossing_independently'
+  | 'crossing_reason'
+  | 'injured_crossing'
 type Answers = {
   feeling_safe: { choice: SafetyChoice; text?: string }
+  crossing_independently?: CrossingChoice
+  crossing_reason?: string
   injured_crossing: string[]
 }
 type ResponseRow = {
@@ -115,13 +128,17 @@ function Survey({
 }) {
   const [safetyChoice, setSafetyChoice] = useState<SafetyChoice | ''>('')
   const [otherText, setOtherText] = useState('')
+  const [crossingChoice, setCrossingChoice] = useState<CrossingChoice | ''>('')
+  const [crossingReason, setCrossingReason] = useState('')
   const [injuryChoices, setInjuryChoices] = useState<string[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [activeSafetyOption, setActiveSafetyOption] = useState(0)
+  const [activeCrossingOption, setActiveCrossingOption] = useState(0)
   const [activeInjuryOption, setActiveInjuryOption] = useState(0)
   const safetyOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const crossingOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const injuryOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const otherTextRef = useRef<HTMLInputElement>(null)
 
@@ -149,6 +166,9 @@ function Survey({
     } else if (safetyChoice === 'other' && !otherText.trim()) {
       nextErrors.other_text = 'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
     }
+    if (!crossingChoice) {
+      nextErrors.crossing_independently = 'יש לבחור תשובה לשאלה זו.'
+    }
     if (injuryChoices.length === 0) {
       nextErrors.injured_crossing = 'יש לבחור לפחות תשובה אחת.'
     }
@@ -159,6 +179,8 @@ function Survey({
         safetyOptionRefs.current[activeSafetyOption]?.focus()
       } else if (nextErrors.other_text) {
         otherTextRef.current?.focus()
+      } else if (nextErrors.crossing_independently) {
+        crossingOptionRefs.current[activeCrossingOption]?.focus()
       } else {
         injuryOptionRefs.current[activeInjuryOption]?.focus()
       }
@@ -166,7 +188,7 @@ function Survey({
     }
 
     if (!supabase) {
-      setNotice('שליחת התשובות עדיין לא הוגדרה. יש לפנות למנהלת האתר.')
+      setNotice('לא ניתן לשלוח כרגע. התשובות לא נשמרו.')
       return
     }
 
@@ -175,6 +197,10 @@ function Survey({
         safetyChoice === 'other'
           ? { choice: 'other', text: otherText.trim() }
           : { choice: safetyChoice as Exclude<SafetyChoice, 'other'> },
+      crossing_independently: crossingChoice as CrossingChoice,
+      ...(crossingChoice === 'לעיתים כן ולעיתים לא' && crossingReason.trim()
+        ? { crossing_reason: crossingReason.trim() }
+        : {}),
       injured_crossing: injuryChoices,
     }
 
@@ -189,6 +215,8 @@ function Survey({
 
     setSafetyChoice('')
     setOtherText('')
+    setCrossingChoice('')
+    setCrossingReason('')
     setInjuryChoices([])
     setErrors({})
     setNotice('התשובות נשלחו בהצלחה. תודה שהשתתפת!')
@@ -214,12 +242,6 @@ function Survey({
       </p>
       <p className="required-note">שדות המסומנים בכוכבית (*) הם שדות חובה.</p>
 
-      {!isSupabaseConfigured && (
-        <p className="notice notice-info" role="status">
-          השאלון עדיין לא חובר לשירות שמירת התשובות. אפשר להגדיר את החיבור לפי
-          הוראות ההתקנה.
-        </p>
-      )}
       {notice && (
         <p className="notice" role="status" aria-live="polite">
           {notice}
@@ -232,7 +254,7 @@ function Survey({
           aria-describedby={errors.feeling_safe ? 'safe-error' : undefined}
         >
           <legend tabIndex={0}>
-            האם אתה מרגיש בטוח לחצות כביש לבד? <span>(חובה)</span>
+            1. האם אתה מרגיש בטוח לחצות כביש לבד? <span>(חובה)</span>
           </legend>
           <div className="option-list">
             {safetyOptions.map((option, index) => (
@@ -303,11 +325,87 @@ function Survey({
           className="question"
           aria-required="true"
           aria-describedby={
+            errors.crossing_independently ? 'crossing-error' : undefined
+          }
+        >
+          <legend tabIndex={0}>
+            2. האם אתה חוצה כביש באופן עצמאי במעבר חצייה? <span>(חובה)</span>
+          </legend>
+          <div className="option-list">
+            {crossingOptions.map((option, index) => (
+              <label className="option" key={option}>
+                <input
+                  ref={(element) => {
+                    crossingOptionRefs.current[index] = element
+                  }}
+                  type="radio"
+                  name="crossing_independently"
+                  value={option}
+                  checked={crossingChoice === option}
+                  tabIndex={activeCrossingOption === index ? 0 : -1}
+                  required
+                  aria-invalid={Boolean(errors.crossing_independently)}
+                  aria-describedby={
+                    errors.crossing_independently
+                      ? 'crossing-error'
+                      : undefined
+                  }
+                  onFocus={() => setActiveCrossingOption(index)}
+                  onKeyDown={(event) =>
+                    moveRovingFocus(
+                      event,
+                      crossingOptionRefs.current,
+                      index,
+                      setActiveCrossingOption,
+                    )
+                  }
+                  onChange={() => {
+                    setCrossingChoice(option)
+                    if (option !== 'לעיתים כן ולעיתים לא') {
+                      setCrossingReason('')
+                    }
+                    setErrors((current) => ({
+                      ...current,
+                      crossing_independently: '',
+                    }))
+                  }}
+                />
+                <span>{option}</span>
+              </label>
+            ))}
+          </div>
+          {errors.crossing_independently && (
+            <p className="field-error" id="crossing-error">
+              {errors.crossing_independently}
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="question">
+          <legend tabIndex={0}>
+            3. אם ענית ״לעיתים כן ולעיתים לא״ בשאלה הקודמת, נשמח שתפרט מדוע
+            <span> (רשות)</span>
+          </legend>
+          <div className="other-field">
+            <label htmlFor="crossing-reason">פירוט</label>
+            <textarea
+              id="crossing-reason"
+              rows={4}
+              value={crossingReason}
+              onChange={(event) => setCrossingReason(event.target.value)}
+            />
+          </div>
+        </fieldset>
+
+        <fieldset
+          className="question"
+          aria-required="true"
+          aria-describedby={
             errors.injured_crossing ? 'injury-error' : undefined
           }
         >
           <legend tabIndex={0} aria-describedby="injury-hint">
-            האם נפגעת בחציית כביש? <span>(חובה)</span>
+            4. האם נפגעת בחציית כביש? <span>(חובה)</span>
           </legend>
           <p className="question-hint" id="injury-hint">
             אפשר לבחור כמה תשובות.
@@ -439,6 +537,14 @@ function Admin({
         query = query.contains('answers', {
           feeling_safe: { choice: filterAnswer },
         })
+      } else if (filterQuestion === 'crossing_independently' && filterAnswer) {
+        query = query.contains('answers', {
+          crossing_independently: filterAnswer,
+        })
+      } else if (filterQuestion === 'crossing_reason') {
+        query = filterAnswer
+          ? query.ilike('answers->>crossing_reason', `%${filterAnswer}%`)
+          : query.not('answers->>crossing_reason', 'is', null)
       } else if (filterQuestion === 'injured_crossing' && filterAnswer) {
         query = query.contains('answers', {
           injured_crossing: [filterAnswer],
@@ -563,12 +669,33 @@ function Admin({
               >
                 <option value="all">כל התשובות</option>
                 <option value="feeling_safe">
-                  האם אתה מרגיש בטוח לחצות כביש לבד?
+                  שאלה 1: האם אתה מרגיש בטוח לחצות כביש לבד?
                 </option>
-                <option value="injured_crossing">האם נפגעת בחציית כביש?</option>
+                <option value="crossing_independently">
+                  שאלה 2: האם אתה חוצה כביש באופן עצמאי במעבר חצייה?
+                </option>
+                <option value="crossing_reason">
+                  שאלה 3: פירוט הסיבה לחצייה לא קבועה
+                </option>
+                <option value="injured_crossing">
+                  שאלה 4: האם נפגעת בחציית כביש?
+                </option>
               </select>
             </div>
-            {filterQuestion !== 'all' && (
+            {filterQuestion === 'crossing_reason' ? (
+              <div className="form-field">
+                <label htmlFor="filter-answer">טקסט לחיפוש</label>
+                <input
+                  id="filter-answer"
+                  type="search"
+                  value={filterAnswer}
+                  onChange={(event) => {
+                    setFilterAnswer(event.target.value)
+                    setPage(0)
+                  }}
+                />
+              </div>
+            ) : filterQuestion !== 'all' ? (
               <div className="form-field">
                 <label htmlFor="filter-answer">תשובה לסינון</label>
                 <select
@@ -586,6 +713,12 @@ function Admin({
                       <option value="no">לא</option>
                       <option value="other">אחר</option>
                     </>
+                  ) : filterQuestion === 'crossing_independently' ? (
+                    crossingOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))
                   ) : (
                     injuryOptions.map((option) => (
                       <option key={option} value={option}>
@@ -595,7 +728,7 @@ function Admin({
                   )}
                 </select>
               </div>
-            )}
+            ) : null}
           </div>
           {dataError && (
             <p className="field-error" role="alert">
@@ -618,8 +751,10 @@ function Admin({
                   <tr>
                     <th scope="col">מספר תשובה</th>
                     <th scope="col">מועד שליחה</th>
-                    <th scope="col">האם מרגיש בטוח לחצות לבד?</th>
-                    <th scope="col">האם נפגע בחציית כביש?</th>
+                    <th scope="col">1. האם מרגיש בטוח לחצות לבד?</th>
+                    <th scope="col">2. חוצה עצמאית במעבר חצייה?</th>
+                    <th scope="col">3. פירוט הסיבה לחצייה לא קבועה</th>
+                    <th scope="col">4. האם נפגע בחציית כביש?</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -637,6 +772,8 @@ function Admin({
                         </time>
                       </td>
                       <td>{formatSafetyAnswer(row.answers?.feeling_safe)}</td>
+                      <td>{row.answers?.crossing_independently ?? '—'}</td>
+                      <td>{row.answers?.crossing_reason || '—'}</td>
                       <td>
                         {row.answers?.injured_crossing?.join('; ') || '—'}
                       </td>
