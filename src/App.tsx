@@ -2308,23 +2308,39 @@ function Admin({
             </div>
             <div className="form-field">
               <label htmlFor="admin-password">סיסמה</label>
-              <input
-                id="admin-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <label className="option">
+              <div className="password-input-wrapper">
                 <input
-                  type="checkbox"
-                  aria-controls="admin-password"
-                  checked={showPassword}
-                  onChange={(event) => setShowPassword(event.target.checked)}
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
                 />
-                הצגת הסיסמה
-              </label>
+                <button
+                  className="password-visibility-toggle"
+                  type="button"
+                  aria-label={showPassword ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'}
+                  aria-controls="admin-password"
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((current) => !current)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    focusable="false"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                    {!showPassword && <path d="m3 3 18 18" />}
+                  </svg>
+                </button>
+              </div>
             </div>
             {loginError && (
               <p className="field-error" role="alert">
