@@ -1557,6 +1557,11 @@ function Admin({
   const [session, setSession] = useState<Session | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
+  const [passwordNotice, setPasswordNotice] = useState('')
+  const [passwordError, setPasswordError] = useState('')
   const [loginNotice, setLoginNotice] = useState('')
   const [loginError, setLoginError] = useState('')
   const [sendingMagicLink, setSendingMagicLink] = useState(false)
@@ -1758,6 +1763,39 @@ function Admin({
     }
   }
 
+  async function handleSetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPasswordError('')
+    setPasswordNotice('')
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError('הסיסמאות אינן תואמות.')
+      return
+    }
+    if (!supabase) return
+
+    setSavingPassword(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) {
+        console.error('Failed to update admin password:', error)
+        setPasswordError('לא הצלחנו לשמור את הסיסמה. בדקי את החיבור ונסי שוב.')
+        return
+      }
+
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setPasswordNotice(
+        'הסיסמה נשמרה. מעכשיו אפשר להתחבר לאזור המנהלת באמצעות כתובת הדוא״ל והסיסמה.',
+      )
+    } catch (error) {
+      console.error('Failed to update admin password:', error)
+      setPasswordError('לא הצלחנו לשמור את הסיסמה. בדקי את החיבור ונסי שוב.')
+    } finally {
+      setSavingPassword(false)
+    }
+  }
+
   async function handleLogout() {
     if (!supabase) return
     const { error } = await supabase.auth.signOut()
@@ -1947,6 +1985,53 @@ function Admin({
               התנתקות
             </button>
           </div>
+          <form className="login-form" onSubmit={handleSetPassword}>
+            <h2>הגדרת סיסמה לכניסה</h2>
+            <p>
+              אפשר להגדיר סיסמה עכשיו ולהשתמש בה בפעם הבאה במקום קישור למייל.
+            </p>
+            <div className="form-field">
+              <label htmlFor="admin-new-password">סיסמה חדשה</label>
+              <input
+                id="admin-new-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="admin-confirm-password">אישור הסיסמה החדשה</label>
+              <input
+                id="admin-confirm-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={confirmNewPassword}
+                onChange={(event) => setConfirmNewPassword(event.target.value)}
+              />
+            </div>
+            {passwordError && (
+              <p className="field-error" role="alert">
+                {passwordError}
+              </p>
+            )}
+            {passwordNotice && (
+              <p className="notice" role="status" aria-live="polite">
+                {passwordNotice}
+              </p>
+            )}
+            <button
+              className="secondary-button"
+              type="submit"
+              disabled={savingPassword}
+            >
+              {savingPassword ? 'שומרת סיסמה…' : 'שמירת הסיסמה'}
+            </button>
+          </form>
           {deleteNotice && (
             <p className="notice" role="status" aria-live="polite">
               {deleteNotice}
