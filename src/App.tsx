@@ -1612,6 +1612,9 @@ function Admin({
   const [summaryError, setSummaryError] = useState('')
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0)
   const [responseRefreshKey, setResponseRefreshKey] = useState(0)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [exportNotice, setExportNotice] = useState('')
   const [filterQuestion, setFilterQuestion] = useState<QuestionFilter>('all')
   const [filterAnswer, setFilterAnswer] = useState('')
   const [page, setPage] = useState(0)
@@ -1906,6 +1909,108 @@ function Admin({
     const { error } = await supabase.auth.signOut()
     if (error) {
       setLoginError('לא הצלחנו להתנתק. יש לנסות שוב.')
+    }
+  }
+
+  async function handleExportResponses() {
+    setExportError('')
+    setExportNotice('')
+    if (!supabase || !session) {
+      setExportError('נדרשת התחברות לחשבון ניהול כדי לייצא תשובות.')
+      return
+    }
+
+    setExporting(true)
+    try {
+      const { data: adminEntry, error: adminCheckError } = await supabase
+        .from('survey_admins')
+        .select('user_id')
+        .eq('user_id', session.user.id)
+        .maybeSingle()
+
+      if (adminCheckError) {
+        console.error('Failed to check admin access for export:', adminCheckError)
+        setExportError('לא הצלחנו לבדוק את הרשאת הניהול.')
+        return
+      }
+      if (!adminEntry) {
+        setExportError('לחשבון זה אין הרשאת ניהול.')
+        return
+      }
+
+      const responses: Pick<ResponseRow, 'submitted_at' | 'answers'>[] = []
+      let offset = 0
+      while (true) {
+        const { data, error } = await supabase
+          .from('survey_responses')
+          .select('submitted_at, answers')
+          .order('submitted_at', { ascending: false })
+          .range(offset, offset + SUMMARY_BATCH_SIZE - 1)
+
+        if (error) {
+          console.error('Failed to load survey responses for export:', error)
+          setExportError('לא הצלחנו לטעון את התשובות לייצוא. יש לנסות שוב.')
+          return
+        }
+
+        const batch = (data ?? []) as Pick<
+          ResponseRow,
+          'submitted_at' | 'answers'
+        >[]
+        responses.push(...batch)
+        if (batch.length < SUMMARY_BATCH_SIZE) break
+        offset += batch.length
+      }
+
+      if (responses.length === 0) {
+        setExportNotice('אין תשובות לייצוא.')
+        return
+      }
+
+      const answerHeaders = getIndividualAnswerItems(
+        responses[0].answers,
+      ).map(({ label }) => label)
+      const submittedAtFormatter = new Intl.DateTimeFormat('he-IL', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+      const exportRows: (string | number)[][] = [
+        ['מספר תשובה', 'מועד שליחה', ...answerHeaders],
+        ...responses.map((response, index) => [
+          index + 1,
+          submittedAtFormatter.format(new Date(response.submitted_at)),
+          ...getIndividualAnswerItems(response.answers).map(({ answer }) =>
+            answer === '—' ? '' : answer,
+          ),
+        ]),
+      ]
+
+      const csvCell = (value: string | number) => {
+        const text = String(value)
+        const safeText = /^[\s\uFEFF]*[=+\-@]/.test(text) ? `'${text}` : text
+        return `"${safeText.replace(/"/g, '""')}"`
+      }
+      const csvContent = [
+        'sep=;',
+        ...exportRows.map((row) => row.map(csvCell).join(';')),
+      ].join('\r\n')
+      const file = new Blob(['\uFEFF', csvContent], {
+        type: 'text/csv;charset=utf-8',
+      })
+      const downloadUrl = URL.createObjectURL(file)
+      const downloadLink = document.createElement('a')
+      downloadLink.href = downloadUrl
+      downloadLink.download = `תשובות-שאלון-${new Date().toISOString().slice(0, 10)}.csv`
+      document.body.append(downloadLink)
+      downloadLink.click()
+      downloadLink.remove()
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0)
+      setExportNotice('קובץ התשובות מוכן לפתיחה ב-Excel.')
+    } catch (error) {
+      console.error('Failed to export survey responses:', error)
+      setExportError('לא הצלחנו לייצא את התשובות. יש לנסות שוב.')
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -2390,10 +2495,30 @@ function Admin({
         <>
           <div className="admin-toolbar">
             <p>סטטוס חיבור: פעיל. מספר תשובות: {total}</p>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExportResponses()}
+            >
+              {exporting
+                ? 'מכין קובץ…'
+                : 'ייצוא כל התשובות לאקסל (CSV)'}
+            </button>
             <button className="secondary-button" type="button" onClick={handleLogout}>
               התנתקות
             </button>
           </div>
+          {exportError && (
+            <p className="field-error" role="alert">
+              {exportError}
+            </p>
+          )}
+          {exportNotice && (
+            <p className="notice notice-info" role="status" aria-live="polite">
+              {exportNotice}
+            </p>
+          )}
           {deleteNotice && (
             <p className="notice" role="status" aria-live="polite">
               {deleteNotice}
