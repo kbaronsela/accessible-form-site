@@ -114,7 +114,6 @@ h1:focus {
   color: var(--muted);
 }
 
-.required-note,
 .question-hint {
   margin: 0.6rem 0 1.2rem;
   color: var(--muted);

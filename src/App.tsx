@@ -240,8 +240,6 @@ function Survey({
         <br />
         השאלון מנוסח בלשון זכר מטעמי נוחות אך מיועד לכל המינים.
       </p>
-      <p className="required-note">שדות המסומנים בכוכבית (*) הם שדות חובה.</p>
-
       {notice && (
         <p className="notice" role="status" aria-live="polite">
           {notice}
