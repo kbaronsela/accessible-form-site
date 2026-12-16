@@ -97,26 +97,35 @@ const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
   focus_group_contact: 'answers->>focus_group_contact',
 }
 const questionFilterLabels: Record<Exclude<QuestionFilter, 'all'>, string> = {
-  feeling_safe: '1. תחושת ביטחון בחציית כביש לבד',
-  sidewalk_independently: '2. הליכה עצמאית על מדרכה לצד כביש',
-  sidewalk_other: '2. פירוט תשובת ״אחר״',
-  crossing_independently: '3. חציית כביש עצמאית במעבר חצייה',
-  crossing_reason: '4. פירוט הסיבה לחצייה לא קבועה',
-  injured_crossing: '5. פגיעה בחציית כביש',
-  injury_count: '6. מספר הפגיעות או מקרי כמעט פגיעה',
-  crossing_location: '7. איתור מעבר החצייה',
-  crossing_location_other: '7. פירוט תשובת ״אחר״',
-  fear_stages: '8. השלב המפחיד ביותר בחציית כביש',
-  fear_details: '9. פירוט מה מפחיד בשלבים שסומנו',
-  crossing_support: '10. מה יכול לסייע לתחושת ביטחון בחצייה?',
-  crossing_support_other: '10. פירוט תשובת ״אחר״',
+  feeling_safe: '1. האם אתה מרגיש בטוח לחצות כביש לבד?',
+  sidewalk_independently: '2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי?',
+  sidewalk_other:
+    '2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי? — פירוט תשובת ״אחר״',
+  crossing_independently: '3. האם אתה חוצה כביש באופן עצמאי במעבר חצייה?',
+  crossing_reason:
+    '4. אם ענית ״לעיתים כן ולעיתים לא״ בשאלה הקודמת, נשמח שתפרט מדוע',
+  injured_crossing: '5. האם נפגעת בחציית כביש?',
+  injury_count: '6. אם נפגעת או היית קרוב לפגיעה, ציין כמה פעמים',
+  crossing_location: '7. כיצד אתה מאתר את מעבר החצייה?',
+  crossing_location_other:
+    '7. כיצד אתה מאתר את מעבר החצייה? — פירוט תשובת ״אחר״',
+  fear_stages: '8. מה השלב בחציית כביש שהכי מפחיד אותך?',
+  fear_details: '9. אנא פרט מה מפחיד אותך בשלבים שסימנת בשאלה הקודמת',
+  crossing_support:
+    '10. מה היה מאד יכול לסייע לך כדי שתרגיש בטוח לחצות כביש בעצמך, תוך שימוש במקל נחייה, ברגל, או בשמיעה?',
+  crossing_support_other:
+    '10. מה היה מאד יכול לסייע לך כדי שתרגיש בטוח לחצות כביש בעצמך, תוך שימוש במקל נחייה, ברגל, או בשמיעה? — פירוט תשובת ״אחר״',
   gender: '11. מין',
   birth_year: '12. שנת לידה',
-  contrast_detection: '13. זיהוי עצמים עם ניגודיות',
-  contrast_detection_other: '13. פירוט תשובת ״אחר״',
-  mobility_aids: '14. אמצעי עזר לניידות',
-  mobility_aids_other: '14. פירוט תשובת ״אחר״',
-  focus_group_contact: '15. שם פרטי ומספר טלפון',
+  contrast_detection:
+    '13. האם אתה מצליח לזהות עצמים כשיש להם ניגודיות (קונטרסט)?',
+  contrast_detection_other:
+    '13. האם אתה מצליח לזהות עצמים כשיש להם ניגודיות (קונטרסט)? — פירוט תשובת ״אחר״',
+  mobility_aids: '14. האם אתה משתמש באופן קבוע באמצעי עזר לניידות?',
+  mobility_aids_other:
+    '14. האם אתה משתמש באופן קבוע באמצעי עזר לניידות? — פירוט תשובת ״אחר״',
+  focus_group_contact:
+    '15. יתכן ונקיים שיחת מיקוד עם חלק ממשיבי השאלון, לצורך כך נודה לשמך הפרטי ומספר הטלפון',
 }
 type Answers = {
   feeling_safe: { choice: SafetyChoice; text?: string }
