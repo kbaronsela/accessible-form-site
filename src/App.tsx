@@ -1568,6 +1568,10 @@ function Admin({
   const [filterAnswer, setFilterAnswer] = useState('')
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
+  const [deletingResponseId, setDeletingResponseId] = useState<string | null>(
+    null,
+  )
+  const [deleteNotice, setDeleteNotice] = useState('')
 
   useEffect(() => {
     if (!supabase) return
@@ -1762,6 +1766,55 @@ function Admin({
     }
   }
 
+  async function handleDeleteResponse(
+    row: ResponseRow,
+    responseNumber: number,
+  ) {
+    if (!supabase) {
+      setDataError('לא ניתן למחוק תשובה כרגע.')
+      return
+    }
+
+    const confirmed = window.confirm(
+      `למחוק לצמיתות את תשובה מספר ${responseNumber}? לא ניתן לשחזר אותה.`,
+    )
+    if (!confirmed) return
+
+    setDataError('')
+    setDeleteNotice(`מוחקת את תשובה מספר ${responseNumber}…`)
+    setDeletingResponseId(row.id)
+
+    try {
+      const { error } = await supabase
+        .from('survey_responses')
+        .delete()
+        .eq('id', row.id)
+
+      if (error) {
+        console.error('Failed to delete survey response:', error)
+        setDataError('לא הצלחנו למחוק את התשובה. בדקי את החיבור ונסי שוב.')
+        setDeleteNotice('')
+        return
+      }
+
+      setRows((currentRows) =>
+        currentRows.filter((currentRow) => currentRow.id !== row.id),
+      )
+      setTotal((currentTotal) => Math.max(0, currentTotal - 1))
+      setDeleteNotice(`התשובה מספר ${responseNumber} נמחקה.`)
+
+      if (rows.length === 1 && page > 0) {
+        setPage((currentPage) => Math.max(0, currentPage - 1))
+      }
+    } catch (error) {
+      console.error('Failed to delete survey response:', error)
+      setDataError('לא הצלחנו למחוק את התשובה. בדקי את החיבור ונסי שוב.')
+      setDeleteNotice('')
+    } finally {
+      setDeletingResponseId(null)
+    }
+  }
+
   function changeQuestionFilter(value: QuestionFilter) {
     setFilterQuestion(value)
     setFilterAnswer('')
@@ -1894,6 +1947,11 @@ function Admin({
               התנתקות
             </button>
           </div>
+          {deleteNotice && (
+            <p className="notice" role="status" aria-live="polite">
+              {deleteNotice}
+            </p>
+          )}
           <div className="filters" aria-label="סינון תשובות">
             <div className="form-field">
               <label htmlFor="filter-question">סינון לפי שאלה</label>
@@ -2073,6 +2131,7 @@ function Admin({
                 <thead>
                   <tr>
                     <th scope="col">מספר תשובה</th>
+                    <th scope="col">פעולות</th>
                     <th scope="col">מועד שליחה</th>
                     <th scope="col">1. האם מרגיש בטוח לחצות לבד?</th>
                     <th scope="col">2. הולך עצמאית על מדרכה לצד כביש?</th>
@@ -2097,6 +2156,24 @@ function Admin({
                       <th scope="row">
                         {page * PAGE_SIZE + index + 1}
                       </th>
+                      <td>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          aria-label={`מחיקת תשובה מספר ${page * PAGE_SIZE + index + 1}`}
+                          disabled={deletingResponseId !== null}
+                          onClick={() =>
+                            void handleDeleteResponse(
+                              row,
+                              page * PAGE_SIZE + index + 1,
+                            )
+                          }
+                        >
+                          {deletingResponseId === row.id
+                            ? 'מוחקת…'
+                            : 'מחיקה'}
+                        </button>
+                      </td>
                       <td>
                         <time dateTime={row.submitted_at}>
                           {new Intl.DateTimeFormat('he-IL', {
