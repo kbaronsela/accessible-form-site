@@ -40,6 +40,17 @@ const crossingSupportOptions = [
   'אחר',
 ] as const
 const genderOptions = ['נקבה', 'זכר'] as const
+const contrastOptions: { value: ContrastChoice; label: string }[] = [
+  { value: 'yes', label: 'כן' },
+  { value: 'no', label: 'לא' },
+  { value: 'other', label: 'אחר' },
+]
+const mobilityAidOptions = [
+  'מקל נחייה',
+  'כלב נחייה',
+  'איני משתמש באמצעי עזר כלשהו',
+  'אחר',
+] as const
 
 const safetyOptions: { value: SafetyChoice; label: string }[] = [
   { value: 'yes', label: 'כן' },
@@ -49,6 +60,7 @@ const safetyOptions: { value: SafetyChoice; label: string }[] = [
 
 type SafetyChoice = 'yes' | 'no' | 'other'
 type SidewalkChoice = 'yes' | 'no' | 'other'
+type ContrastChoice = 'yes' | 'no' | 'other'
 type CrossingChoice = (typeof crossingOptions)[number]
 type QuestionFilter =
   | 'all'
@@ -67,6 +79,11 @@ type QuestionFilter =
   | 'crossing_support_other'
   | 'gender'
   | 'birth_year'
+  | 'contrast_detection'
+  | 'contrast_detection_other'
+  | 'mobility_aids'
+  | 'mobility_aids_other'
+  | 'focus_group_contact'
 const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
   sidewalk_other: 'answers->sidewalk_independently->>text',
   crossing_reason: 'answers->>crossing_reason',
@@ -75,6 +92,9 @@ const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
   fear_details: 'answers->>fear_details',
   crossing_support_other: 'answers->>crossing_support_other',
   birth_year: 'answers->>birth_year',
+  contrast_detection_other: 'answers->contrast_detection->>text',
+  mobility_aids_other: 'answers->>mobility_aids_other',
+  focus_group_contact: 'answers->>focus_group_contact',
 }
 type Answers = {
   feeling_safe: { choice: SafetyChoice; text?: string }
@@ -91,6 +111,10 @@ type Answers = {
   crossing_support_other?: string
   gender?: (typeof genderOptions)[number]
   birth_year?: string
+  contrast_detection?: { choice: ContrastChoice; text?: string }
+  mobility_aids?: string[]
+  mobility_aids_other?: string
+  focus_group_contact?: string
 }
 type ResponseRow = {
   id: string
@@ -173,7 +197,10 @@ function App() {
         )}
       </main>
       <footer className="site-footer">
-        <p>השאלון אינו מבקש שם או פרטי קשר.</p>
+        <p>
+          מסירת שם ומספר טלפון בשאלה 15 היא רשות ונועדה ליצירת קשר לצורך שיחת
+          מיקוד.
+        </p>
       </footer>
     </>
   )
@@ -200,6 +227,11 @@ function Survey({
   const [crossingSupportOtherText, setCrossingSupportOtherText] = useState('')
   const [genderChoice, setGenderChoice] = useState<(typeof genderOptions)[number] | ''>('')
   const [birthYear, setBirthYear] = useState('')
+  const [contrastChoice, setContrastChoice] = useState<ContrastChoice | ''>('')
+  const [contrastOtherText, setContrastOtherText] = useState('')
+  const [mobilityAidChoices, setMobilityAidChoices] = useState<string[]>([])
+  const [mobilityAidOtherText, setMobilityAidOtherText] = useState('')
+  const [focusGroupContact, setFocusGroupContact] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -214,10 +246,14 @@ function Survey({
   const [activeCrossingSupportOption, setActiveCrossingSupportOption] =
     useState(0)
   const [activeGenderOption, setActiveGenderOption] = useState(0)
+  const [activeContrastOption, setActiveContrastOption] = useState(0)
+  const [activeMobilityAidOption, setActiveMobilityAidOption] = useState(0)
   const [focusCrossingLocationOther, setFocusCrossingLocationOther] =
     useState(false)
   const [focusCrossingSupportOther, setFocusCrossingSupportOther] =
     useState(false)
+  const [focusContrastOther, setFocusContrastOther] = useState(false)
+  const [focusMobilityAidOther, setFocusMobilityAidOther] = useState(false)
   const safetyOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const sidewalkOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const crossingOptionRefs = useRef<Array<HTMLInputElement | null>>([])
@@ -226,10 +262,14 @@ function Survey({
   const fearStageOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const crossingSupportOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const genderOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const contrastOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const mobilityAidOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const otherTextRef = useRef<HTMLInputElement>(null)
   const sidewalkOtherTextRef = useRef<HTMLInputElement>(null)
   const crossingLocationOtherTextRef = useRef<HTMLInputElement>(null)
   const crossingSupportOtherTextRef = useRef<HTMLInputElement>(null)
+  const contrastOtherTextRef = useRef<HTMLInputElement>(null)
+  const mobilityAidOtherTextRef = useRef<HTMLInputElement>(null)
   const pageHeadingRef = useRef<HTMLHeadingElement>(null)
   const previousPageRef = useRef(currentPage)
 
@@ -264,6 +304,20 @@ function Survey({
       setFocusCrossingSupportOther(false)
     }
   }, [crossingSupportChoices, focusCrossingSupportOther])
+
+  useEffect(() => {
+    if (focusContrastOther && contrastChoice === 'other') {
+      contrastOtherTextRef.current?.focus()
+      setFocusContrastOther(false)
+    }
+  }, [contrastChoice, focusContrastOther])
+
+  useEffect(() => {
+    if (focusMobilityAidOther && mobilityAidChoices.includes('אחר')) {
+      mobilityAidOtherTextRef.current?.focus()
+      setFocusMobilityAidOther(false)
+    }
+  }, [mobilityAidChoices, focusMobilityAidOther])
 
   useEffect(() => {
     if (previousPageRef.current === currentPage) return
@@ -377,12 +431,35 @@ function Survey({
     if (!/^\d{4}$/.test(birthYear) || Number(birthYear) > new Date().getFullYear()) {
       nextErrors.birth_year = 'יש להזין שנת לידה תקינה בת ארבע ספרות.'
     }
+    if (!contrastChoice) {
+      nextErrors.contrast_detection = 'יש לבחור תשובה לשאלה זו.'
+    } else if (contrastChoice === 'other' && !contrastOtherText.trim()) {
+      nextErrors.contrast_detection_other =
+        'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
+    }
+    if (mobilityAidChoices.length === 0) {
+      nextErrors.mobility_aids = 'יש לבחור לפחות תשובה אחת.'
+    } else if (
+      mobilityAidChoices.includes('אחר') &&
+      !mobilityAidOtherText.trim()
+    ) {
+      nextErrors.mobility_aids_other =
+        'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
+    }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
       if (nextErrors.gender) {
         genderOptionRefs.current[activeGenderOption]?.focus()
-      } else {
+      } else if (nextErrors.birth_year) {
         document.getElementById('birth-year')?.focus()
+      } else if (nextErrors.contrast_detection) {
+        contrastOptionRefs.current[activeContrastOption]?.focus()
+      } else if (nextErrors.contrast_detection_other) {
+        contrastOtherTextRef.current?.focus()
+      } else if (nextErrors.mobility_aids) {
+        mobilityAidOptionRefs.current[activeMobilityAidOption]?.focus()
+      } else {
+        mobilityAidOtherTextRef.current?.focus()
       }
       return
     }
@@ -421,6 +498,17 @@ function Survey({
         : {}),
       gender: genderChoice as (typeof genderOptions)[number],
       birth_year: birthYear,
+      contrast_detection:
+        contrastChoice === 'other'
+          ? { choice: 'other', text: contrastOtherText.trim() }
+          : { choice: contrastChoice as Exclude<ContrastChoice, 'other'> },
+      mobility_aids: mobilityAidChoices,
+      ...(mobilityAidChoices.includes('אחר') && mobilityAidOtherText.trim()
+        ? { mobility_aids_other: mobilityAidOtherText.trim() }
+        : {}),
+      ...(focusGroupContact.trim()
+        ? { focus_group_contact: focusGroupContact.trim() }
+        : {}),
     }
 
     setSubmitting(true)
@@ -448,6 +536,11 @@ function Survey({
     setCrossingSupportOtherText('')
     setGenderChoice('')
     setBirthYear('')
+    setContrastChoice('')
+    setContrastOtherText('')
+    setMobilityAidChoices([])
+    setMobilityAidOtherText('')
+    setFocusGroupContact('')
     setErrors({})
     setCurrentPage(1)
     setNotice('התשובות נשלחו בהצלחה. תודה שהשתתפת!')
@@ -1177,6 +1270,246 @@ function Survey({
               </p>
             )}
           </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.contrast_detection
+                ? 'contrast-detection-error'
+                : errors.contrast_detection_other
+                  ? 'contrast-detection-other-error'
+                  : undefined
+            }
+          >
+            <legend tabIndex={0}>
+              13. האם אתה מצליח לזהות עצמים כשיש להם ניגודיות (קונטרסט)?
+              <span> (חובה)</span>
+            </legend>
+            <div className="option-list">
+              {contrastOptions.map((option, index) => (
+                <label className="option" key={option.value}>
+                  <input
+                    ref={(element) => {
+                      contrastOptionRefs.current[index] = element
+                    }}
+                    type="radio"
+                    name="contrast_detection"
+                    value={option.value}
+                    checked={contrastChoice === option.value}
+                    tabIndex={activeContrastOption === index ? 0 : -1}
+                    aria-invalid={Boolean(
+                      errors.contrast_detection ||
+                        errors.contrast_detection_other,
+                    )}
+                    aria-describedby={
+                      errors.contrast_detection
+                        ? 'contrast-detection-error'
+                        : errors.contrast_detection_other
+                          ? 'contrast-detection-other-error'
+                          : undefined
+                    }
+                    onFocus={() => setActiveContrastOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        contrastOptionRefs.current,
+                        index,
+                        setActiveContrastOption,
+                      )
+                    }
+                    onChange={() => {
+                      setContrastChoice(option.value)
+                      setFocusContrastOther(option.value === 'other')
+                      if (option.value !== 'other') {
+                        setContrastOtherText('')
+                      }
+                      setErrors((current) => ({
+                        ...current,
+                        contrast_detection: '',
+                        contrast_detection_other: '',
+                      }))
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+            {contrastChoice === 'other' && (
+              <div className="other-field">
+                <label htmlFor="contrast-detection-other">
+                  נא לפרט את התשובה
+                </label>
+                <input
+                  ref={contrastOtherTextRef}
+                  id="contrast-detection-other"
+                  type="text"
+                  value={contrastOtherText}
+                  required
+                  aria-invalid={Boolean(errors.contrast_detection_other)}
+                  aria-describedby={
+                    errors.contrast_detection_other
+                      ? 'contrast-detection-other-error'
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setContrastOtherText(event.target.value)
+                    setErrors((current) => ({
+                      ...current,
+                      contrast_detection_other: '',
+                    }))
+                  }}
+                />
+                {errors.contrast_detection_other && (
+                  <p
+                    className="field-error"
+                    id="contrast-detection-other-error"
+                  >
+                    {errors.contrast_detection_other}
+                  </p>
+                )}
+              </div>
+            )}
+            {errors.contrast_detection && (
+              <p className="field-error" id="contrast-detection-error">
+                {errors.contrast_detection}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.mobility_aids
+                ? 'mobility-aids-error'
+                : errors.mobility_aids_other
+                  ? 'mobility-aids-other-error'
+                  : 'mobility-aids-hint'
+            }
+          >
+            <legend tabIndex={0} aria-describedby="mobility-aids-hint">
+              14. האם אתה משתמש באופן קבוע באמצעי עזר לניידות?
+              <span> (חובה)</span>
+            </legend>
+            <p className="question-hint" id="mobility-aids-hint">
+              אפשר לבחור כמה תשובות.
+            </p>
+            <div className="option-list">
+              {mobilityAidOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      mobilityAidOptionRefs.current[index] = element
+                    }}
+                    type="checkbox"
+                    name="mobility_aids"
+                    value={option}
+                    checked={mobilityAidChoices.includes(option)}
+                    tabIndex={activeMobilityAidOption === index ? 0 : -1}
+                    aria-invalid={Boolean(
+                      errors.mobility_aids || errors.mobility_aids_other,
+                    )}
+                    aria-describedby={
+                      errors.mobility_aids
+                        ? 'mobility-aids-hint mobility-aids-error'
+                        : errors.mobility_aids_other
+                          ? 'mobility-aids-hint mobility-aids-other-error'
+                          : 'mobility-aids-hint'
+                    }
+                    onFocus={() => setActiveMobilityAidOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        mobilityAidOptionRefs.current,
+                        index,
+                        setActiveMobilityAidOption,
+                      )
+                    }
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked
+                      setMobilityAidChoices((current) =>
+                        checked
+                          ? [...current, option]
+                          : current.filter((choice) => choice !== option),
+                      )
+                      if (option === 'אחר') {
+                        setFocusMobilityAidOther(checked)
+                        if (!checked) {
+                          setMobilityAidOtherText('')
+                        }
+                      }
+                      setErrors((current) => ({
+                        ...current,
+                        mobility_aids: '',
+                        mobility_aids_other: '',
+                      }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {mobilityAidChoices.includes('אחר') && (
+              <div className="other-field">
+                <label htmlFor="mobility-aids-other">
+                  נא לפרט את התשובה
+                </label>
+                <input
+                  ref={mobilityAidOtherTextRef}
+                  id="mobility-aids-other"
+                  type="text"
+                  value={mobilityAidOtherText}
+                  required
+                  aria-invalid={Boolean(errors.mobility_aids_other)}
+                  aria-describedby={
+                    errors.mobility_aids_other
+                      ? 'mobility-aids-other-error'
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setMobilityAidOtherText(event.target.value)
+                    setErrors((current) => ({
+                      ...current,
+                      mobility_aids_other: '',
+                    }))
+                  }}
+                />
+                {errors.mobility_aids_other && (
+                  <p className="field-error" id="mobility-aids-other-error">
+                    {errors.mobility_aids_other}
+                  </p>
+                )}
+              </div>
+            )}
+            {errors.mobility_aids && (
+              <p className="field-error" id="mobility-aids-error">
+                {errors.mobility_aids}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="question">
+            <legend tabIndex={0}>
+              15. יתכן ונקיים שיחת מיקוד עם חלק ממשיבי השאלון, לצורך כך נודה
+              לשמך הפרטי ומספר הטלפון <span>(רשות)</span>
+            </legend>
+            <p className="question-hint" id="focus-contact-hint">
+              מסירת פרטי הקשר רשותית ונועדה ליצירת קשר לצורך שיחת מיקוד.
+            </p>
+            <div className="other-field">
+              <label htmlFor="focus-group-contact">
+                שם פרטי ומספר טלפון
+              </label>
+              <textarea
+                id="focus-group-contact"
+                rows={2}
+                aria-describedby="focus-contact-hint"
+                value={focusGroupContact}
+                onChange={(event) => setFocusGroupContact(event.target.value)}
+              />
+            </div>
+          </fieldset>
         </div>
 
         {currentPage === 1 ? (
@@ -1324,6 +1657,18 @@ function Admin({
         query = filterAnswer
           ? query.eq('answers->>gender', filterAnswer)
           : query.not('answers->>gender', 'is', null)
+      } else if (filterQuestion === 'contrast_detection') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              contrast_detection: { choice: filterAnswer },
+            })
+          : query.not('answers->>contrast_detection', 'is', null)
+      } else if (filterQuestion === 'mobility_aids') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              mobility_aids: [filterAnswer],
+            })
+          : query.not('answers->>mobility_aids', 'is', null)
       }
 
       const { data, error, count } = await query.range(
@@ -1406,6 +1751,24 @@ function Admin({
     const choices = answers?.crossing_support
     if (!choices?.length) return '—'
     const otherText = answers?.crossing_support_other
+    return choices
+      .map((choice) =>
+        choice === 'אחר' && otherText ? `אחר: ${otherText}` : choice,
+      )
+      .join('; ')
+  }
+
+  function formatContrastAnswer(answer: Answers['contrast_detection']) {
+    if (!answer) return '—'
+    if (answer.choice === 'yes') return 'כן'
+    if (answer.choice === 'no') return 'לא'
+    return `אחר: ${answer.text ?? ''}`
+  }
+
+  function formatMobilityAidAnswer(answers: Answers | undefined) {
+    const choices = answers?.mobility_aids
+    if (!choices?.length) return '—'
+    const otherText = answers?.mobility_aids_other
     return choices
       .map((choice) =>
         choice === 'אחר' && otherText ? `אחר: ${otherText}` : choice,
@@ -1519,6 +1882,21 @@ function Admin({
                 </option>
                 <option value="gender">שאלה 11: מין</option>
                 <option value="birth_year">שאלה 12: שנת לידה</option>
+                <option value="contrast_detection">
+                  שאלה 13: זיהוי עצמים עם ניגודיות
+                </option>
+                <option value="contrast_detection_other">
+                  שאלה 13: פירוט תשובת ״אחר״
+                </option>
+                <option value="mobility_aids">
+                  שאלה 14: אמצעי עזר לניידות
+                </option>
+                <option value="mobility_aids_other">
+                  שאלה 14: פירוט תשובת ״אחר״
+                </option>
+                <option value="focus_group_contact">
+                  שאלה 15: שם פרטי ומספר טלפון
+                </option>
               </select>
             </div>
             {isTextAnswerFilter ? (
@@ -1588,6 +1966,18 @@ function Admin({
                         {option}
                       </option>
                     ))
+                  ) : filterQuestion === 'contrast_detection' ? (
+                    contrastOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))
+                  ) : filterQuestion === 'mobility_aids' ? (
+                    mobilityAidOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))
                   ) : (
                     injuryOptions.map((option) => (
                       <option key={option} value={option}>
@@ -1632,6 +2022,9 @@ function Admin({
                     <th scope="col">10. מה יכול לסייע בחצייה?</th>
                     <th scope="col">11. מין</th>
                     <th scope="col">12. שנת לידה</th>
+                    <th scope="col">13. זיהוי עצמים עם ניגודיות</th>
+                    <th scope="col">14. אמצעי עזר לניידות</th>
+                    <th scope="col">15. פרטי קשר לשיחת מיקוד</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1666,6 +2059,11 @@ function Admin({
                       <td>{formatCrossingSupportAnswer(row.answers)}</td>
                       <td>{row.answers?.gender || '—'}</td>
                       <td>{row.answers?.birth_year || '—'}</td>
+                      <td>
+                        {formatContrastAnswer(row.answers?.contrast_detection)}
+                      </td>
+                      <td>{formatMobilityAidAnswer(row.answers)}</td>
+                      <td>{row.answers?.focus_group_contact || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
