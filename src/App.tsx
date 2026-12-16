@@ -96,6 +96,28 @@ const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
   mobility_aids_other: 'answers->>mobility_aids_other',
   focus_group_contact: 'answers->>focus_group_contact',
 }
+const questionFilterLabels: Record<Exclude<QuestionFilter, 'all'>, string> = {
+  feeling_safe: '1. האם אתה מרגיש בטוח לחצות כביש לבד?',
+  sidewalk_independently: '2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי?',
+  sidewalk_other: '2. פירוט תשובת ״אחר״',
+  crossing_independently: '3. האם אתה חוצה כביש באופן עצמאי במעבר חצייה?',
+  crossing_reason: '4. פירוט הסיבה לחצייה לא קבועה',
+  injured_crossing: '5. האם נפגעת בחציית כביש?',
+  injury_count: '6. מספר הפגיעות או מקרי כמעט פגיעה',
+  crossing_location: '7. כיצד אתה מאתר את מעבר החצייה?',
+  crossing_location_other: '7. פירוט תשובת ״אחר״',
+  fear_stages: '8. מה השלב בחציית כביש שהכי מפחיד אותך?',
+  fear_details: '9. פירוט מה מפחיד בשלבים שסומנו',
+  crossing_support: '10. מה יכול לסייע להרגיש בטוח בחצייה?',
+  crossing_support_other: '10. פירוט תשובת ״אחר״',
+  gender: '11. מין',
+  birth_year: '12. שנת לידה',
+  contrast_detection: '13. זיהוי עצמים עם ניגודיות',
+  contrast_detection_other: '13. פירוט תשובת ״אחר״',
+  mobility_aids: '14. אמצעי עזר לניידות',
+  mobility_aids_other: '14. פירוט תשובת ״אחר״',
+  focus_group_contact: '15. שם פרטי ומספר טלפון',
+}
 type Answers = {
   feeling_safe: { choice: SafetyChoice; text?: string }
   sidewalk_independently?: { choice: SidewalkChoice; text?: string }
@@ -121,8 +143,15 @@ type ResponseRow = {
   submitted_at: string
   answers: Answers
 }
+type AdminView = 'summary' | 'question' | 'individual'
+type SummaryQuestion = {
+  label: string
+  answered: number
+  counts: { answer: string; count: number }[]
+}
 
 const PAGE_SIZE = 25
+const SUMMARY_BATCH_SIZE = 500
 
 function moveRovingFocus(
   event: React.KeyboardEvent<HTMLInputElement>,
@@ -1571,9 +1600,17 @@ function Admin({
   const [rows, setRows] = useState<ResponseRow[]>([])
   const [loading, setLoading] = useState(false)
   const [dataError, setDataError] = useState('')
+  const [adminView, setAdminView] = useState<AdminView>('summary')
+  const [summaryQuestions, setSummaryQuestions] = useState<SummaryQuestion[]>([])
+  const [summaryResponseCount, setSummaryResponseCount] = useState(0)
+  const [summaryLoading, setSummaryLoading] = useState(false)
+  const [summaryError, setSummaryError] = useState('')
+  const [summaryRefreshKey, setSummaryRefreshKey] = useState(0)
+  const [responseRefreshKey, setResponseRefreshKey] = useState(0)
   const [filterQuestion, setFilterQuestion] = useState<QuestionFilter>('all')
   const [filterAnswer, setFilterAnswer] = useState('')
   const [page, setPage] = useState(0)
+  const [selectedResponseNumber, setSelectedResponseNumber] = useState(0)
   const [total, setTotal] = useState(0)
   const [deletingResponseId, setDeletingResponseId] = useState<string | null>(
     null,
@@ -1715,7 +1752,72 @@ function Admin({
     return () => {
       active = false
     }
-  }, [session, page, filterQuestion, filterAnswer])
+  }, [session, page, filterQuestion, filterAnswer, responseRefreshKey])
+
+  useEffect(() => {
+    if (!supabase || !session) return
+    let active = true
+
+    async function loadSummary() {
+      setSummaryLoading(true)
+      setSummaryError('')
+      setSummaryQuestions([])
+      setSummaryResponseCount(0)
+
+      try {
+        const { data: adminEntry, error: adminCheckError } = await supabase!
+          .from('survey_admins')
+          .select('user_id')
+          .eq('user_id', session!.user.id)
+          .maybeSingle()
+
+        if (!active) return
+        if (adminCheckError) {
+          setSummaryError('לא הצלחנו לבדוק את הרשאת המנהלת.')
+          return
+        }
+        if (!adminEntry) {
+          setSummaryError('לחשבון זה אין הרשאת מנהלת.')
+          return
+        }
+
+        const answers: Answers[] = []
+        let offset = 0
+        while (true) {
+          const { data, error } = await supabase!
+            .from('survey_responses')
+            .select('answers')
+            .order('submitted_at', { ascending: false })
+            .range(offset, offset + SUMMARY_BATCH_SIZE - 1)
+
+          if (!active) return
+          if (error) {
+            console.error('Failed to load survey summary:', error)
+            setSummaryError('לא הצלחנו לטעון את סיכום התשובות. נסי שוב.')
+            return
+          }
+
+          const batch = (data ?? []) as { answers: Answers }[]
+          answers.push(...batch.map((row) => row.answers))
+          if (batch.length < SUMMARY_BATCH_SIZE) break
+          offset += batch.length
+        }
+
+        setSummaryResponseCount(answers.length)
+        setSummaryQuestions(buildAnswerSummary(answers))
+      } catch (error) {
+        console.error('Failed to load survey summary:', error)
+        setSummaryError('לא הצלחנו לטעון את סיכום התשובות. נסי שוב.')
+      } finally {
+        if (active) setSummaryLoading(false)
+      }
+    }
+
+    void loadSummary()
+    return () => {
+      active = false
+    }
+  }, [session, summaryRefreshKey])
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1866,9 +1968,18 @@ function Admin({
         currentRows.filter((currentRow) => currentRow.id !== row.id),
       )
       setTotal((currentTotal) => Math.max(0, currentTotal - 1))
+      setResponseRefreshKey((currentKey) => currentKey + 1)
+      setSummaryRefreshKey((currentKey) => currentKey + 1)
       setDeleteNotice(`התשובה מספר ${responseNumber} נמחקה.`)
 
-      if (rows.length === 1 && page > 0) {
+      if (adminView === 'individual') {
+        const nextResponseNumber = Math.min(
+          selectedResponseNumber,
+          Math.max(0, total - 2),
+        )
+        setSelectedResponseNumber(nextResponseNumber)
+        setPage(Math.floor(nextResponseNumber / PAGE_SIZE))
+      } else if (rows.length === 1 && page > 0) {
         setPage((currentPage) => Math.max(0, currentPage - 1))
       }
     } catch (error) {
@@ -1944,7 +2055,252 @@ function Admin({
       .join('; ')
   }
 
+  function getMultiChoiceValues(
+    choices: string[] | undefined,
+    otherText: string | undefined,
+  ) {
+    return (choices ?? []).map((choice) =>
+      choice === 'אחר' && otherText ? `אחר: ${otherText}` : choice,
+    )
+  }
+
+  function buildAnswerSummary(answers: Answers[]): SummaryQuestion[] {
+    const definitions: {
+      label: string
+      values: (response: Answers) => string[]
+      hasAnswer?: (response: Answers) => boolean
+    }[] = [
+      {
+        label: questionFilterLabels.feeling_safe,
+        values: (response) =>
+          response.feeling_safe ? [formatSafetyAnswer(response.feeling_safe)] : [],
+      },
+      {
+        label: questionFilterLabels.sidewalk_independently,
+        values: (response) =>
+          response.sidewalk_independently
+            ? [formatSidewalkAnswer(response.sidewalk_independently)]
+            : [],
+      },
+      {
+        label: questionFilterLabels.crossing_independently,
+        values: (response) =>
+          response.crossing_independently
+            ? [response.crossing_independently]
+            : [],
+      },
+      {
+        label: questionFilterLabels.crossing_reason,
+        values: (response) => (response.crossing_reason ? [response.crossing_reason] : []),
+      },
+      {
+        label: questionFilterLabels.injured_crossing,
+        values: (response) => response.injured_crossing ?? [],
+      },
+      {
+        label: questionFilterLabels.injury_count,
+        values: (response) => (response.injury_count ? [response.injury_count] : []),
+      },
+      {
+        label: questionFilterLabels.crossing_location,
+        values: (response) =>
+          getMultiChoiceValues(
+            response.crossing_location,
+            response.crossing_location_other,
+          ),
+      },
+      {
+        label: questionFilterLabels.fear_stages,
+        values: (response) => response.fear_stages ?? [],
+      },
+      {
+        label: questionFilterLabels.fear_details,
+        values: (response) => (response.fear_details ? [response.fear_details] : []),
+      },
+      {
+        label: questionFilterLabels.crossing_support,
+        values: (response) =>
+          getMultiChoiceValues(
+            response.crossing_support,
+            response.crossing_support_other,
+          ),
+      },
+      {
+        label: questionFilterLabels.gender,
+        values: (response) => (response.gender ? [response.gender] : []),
+      },
+      {
+        label: questionFilterLabels.birth_year,
+        values: (response) => (response.birth_year ? [response.birth_year] : []),
+      },
+      {
+        label: questionFilterLabels.contrast_detection,
+        values: (response) =>
+          response.contrast_detection
+            ? [formatContrastAnswer(response.contrast_detection)]
+            : [],
+      },
+      {
+        label: questionFilterLabels.mobility_aids,
+        values: (response) =>
+          getMultiChoiceValues(
+            response.mobility_aids,
+            response.mobility_aids_other,
+          ),
+      },
+      {
+        label: questionFilterLabels.focus_group_contact,
+        values: () => [],
+        hasAnswer: (response) => Boolean(response.focus_group_contact?.trim()),
+      },
+    ]
+
+    return definitions.map((definition) => {
+      const counts = new Map<string, number>()
+      let answered = 0
+
+      answers.forEach((response) => {
+        const values = [
+          ...new Set(
+            definition.values(response).filter((value) => value && value !== '—'),
+          ),
+        ]
+        if (definition.hasAnswer?.(response) ?? values.length > 0) answered += 1
+        values.forEach((value) => {
+          counts.set(value, (counts.get(value) ?? 0) + 1)
+        })
+      })
+
+      return {
+        label: definition.label,
+        answered,
+        counts: Array.from(counts, ([answer, count]) => ({ answer, count })).sort(
+          (left, right) =>
+            right.count - left.count || left.answer.localeCompare(right.answer, 'he'),
+        ),
+      }
+    })
+  }
+
+  function formatQuestionAnswer(answers: Answers, question: QuestionFilter) {
+    switch (question) {
+      case 'feeling_safe':
+        return formatSafetyAnswer(answers.feeling_safe)
+      case 'sidewalk_independently':
+        return formatSidewalkAnswer(answers.sidewalk_independently)
+      case 'sidewalk_other':
+        return answers.sidewalk_independently?.choice === 'other'
+          ? answers.sidewalk_independently.text || 'אחר'
+          : '—'
+      case 'crossing_independently':
+        return answers.crossing_independently ?? '—'
+      case 'crossing_reason':
+        return answers.crossing_reason || '—'
+      case 'injured_crossing':
+        return answers.injured_crossing?.join('; ') || '—'
+      case 'injury_count':
+        return answers.injury_count || '—'
+      case 'crossing_location':
+        return formatCrossingLocationAnswer(answers)
+      case 'crossing_location_other':
+        return answers.crossing_location?.includes('אחר')
+          ? answers.crossing_location_other || 'אחר'
+          : '—'
+      case 'fear_stages':
+        return answers.fear_stages?.join('; ') || '—'
+      case 'fear_details':
+        return answers.fear_details || '—'
+      case 'crossing_support':
+        return formatCrossingSupportAnswer(answers)
+      case 'crossing_support_other':
+        return answers.crossing_support?.includes('אחר')
+          ? answers.crossing_support_other || 'אחר'
+          : '—'
+      case 'gender':
+        return answers.gender || '—'
+      case 'birth_year':
+        return answers.birth_year || '—'
+      case 'contrast_detection':
+        return formatContrastAnswer(answers.contrast_detection)
+      case 'contrast_detection_other':
+        return answers.contrast_detection?.choice === 'other'
+          ? answers.contrast_detection.text || 'אחר'
+          : '—'
+      case 'mobility_aids':
+        return formatMobilityAidAnswer(answers)
+      case 'mobility_aids_other':
+        return answers.mobility_aids?.includes('אחר')
+          ? answers.mobility_aids_other || 'אחר'
+          : '—'
+      case 'focus_group_contact':
+        return answers.focus_group_contact || '—'
+      case 'all':
+        return 'בחרי שאלה'
+    }
+  }
+
+  function getIndividualAnswerItems(answers: Answers) {
+    const questions: Exclude<
+      QuestionFilter,
+      | 'all'
+      | 'sidewalk_other'
+      | 'crossing_location_other'
+      | 'crossing_support_other'
+      | 'contrast_detection_other'
+      | 'mobility_aids_other'
+    >[] = [
+      'feeling_safe',
+      'sidewalk_independently',
+      'crossing_independently',
+      'crossing_reason',
+      'injured_crossing',
+      'injury_count',
+      'crossing_location',
+      'fear_stages',
+      'fear_details',
+      'crossing_support',
+      'gender',
+      'birth_year',
+      'contrast_detection',
+      'mobility_aids',
+      'focus_group_contact',
+    ]
+    return questions.map((question) => ({
+      label: questionFilterLabels[question],
+      answer: formatQuestionAnswer(answers, question),
+    }))
+  }
+
+  function changeAdminView(nextView: AdminView) {
+    setAdminView(nextView)
+    setPage(0)
+    setFilterQuestion(nextView === 'question' ? 'feeling_safe' : 'all')
+    setFilterAnswer('')
+    if (nextView === 'individual') setSelectedResponseNumber(0)
+  }
+
+  function moveIndividualResponse(offset: number) {
+    const nextResponseNumber = Math.min(
+      Math.max(0, selectedResponseNumber + offset),
+      Math.max(0, total - 1),
+    )
+    setSelectedResponseNumber(nextResponseNumber)
+    setPage(Math.floor(nextResponseNumber / PAGE_SIZE))
+  }
+
   const isTextAnswerFilter = Boolean(textAnswerFilterPaths[filterQuestion])
+  const individualPageStart = page * PAGE_SIZE
+  const individualRow =
+    selectedResponseNumber >= individualPageStart
+      ? rows[selectedResponseNumber - individualPageStart]
+      : undefined
+  const selectedQuestionSummary =
+    filterQuestion === 'all'
+      ? undefined
+      : summaryQuestions.find(
+          (question) =>
+            question.label === questionFilterLabels[filterQuestion],
+        )
 
   return (
     <section className="content-card admin-card" aria-labelledby="admin-title">
@@ -2089,6 +2445,97 @@ function Admin({
               {deleteNotice}
             </p>
           )}
+          <div className="view-switcher" role="group" aria-label="תצוגת התשובות">
+            <button
+              className="secondary-button"
+              type="button"
+              aria-pressed={adminView === 'summary'}
+              onClick={() => changeAdminView('summary')}
+            >
+              סיכום
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              aria-pressed={adminView === 'question'}
+              onClick={() => changeAdminView('question')}
+            >
+              שאלה
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              aria-pressed={adminView === 'individual'}
+              onClick={() => changeAdminView('individual')}
+            >
+              תשובה בודדת
+            </button>
+          </div>
+          {adminView === 'summary' && (
+            <section aria-labelledby="summary-title">
+              <div className="summary-toolbar">
+                <h2 id="summary-title">סיכום תשובות</h2>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={summaryLoading}
+                  onClick={() =>
+                    setSummaryRefreshKey((currentKey) => currentKey + 1)
+                  }
+                >
+                  רענון סיכום
+                </button>
+              </div>
+              <p>
+                מספר תשובות שהתקבלו: {summaryResponseCount}
+              </p>
+              {summaryError && (
+                <p className="field-error" role="alert">
+                  {summaryError}
+                </p>
+              )}
+              {summaryLoading ? (
+                <p role="status" aria-live="polite">
+                  טוען סיכום תשובות…
+                </p>
+              ) : summaryResponseCount === 0 ? (
+                <p role="status">עדיין לא התקבלו תשובות לשאלון.</p>
+              ) : (
+                <div className="summary-list">
+                  {summaryQuestions.map((question, index) => (
+                    <section
+                      className="summary-question"
+                      key={question.label}
+                      aria-labelledby={`summary-question-${index}`}
+                    >
+                      <h3 id={`summary-question-${index}`}>{question.label}</h3>
+                      <p>
+                        ענו: {question.answered} מתוך {summaryResponseCount}
+                      </p>
+                      {question.counts.length > 0 ? (
+                        <ul>
+                          {question.counts.map(({ answer, count }) => (
+                            <li key={answer}>
+                              {answer}: {count}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : question.label ===
+                        questionFilterLabels.focus_group_contact ? (
+                        <p>
+                          פרטי הקשר עצמם מופיעים בתצוגת שאלה ובתצוגת תשובה בודדת.
+                        </p>
+                      ) : (
+                        <p>אין תשובות לשאלה זו.</p>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          {adminView === 'question' && (
+            <>
           <div className="filters" aria-label="סינון תשובות">
             <div className="form-field">
               <label htmlFor="filter-question">סינון לפי שאלה</label>
@@ -2099,7 +2546,7 @@ function Admin({
                   changeQuestionFilter(event.target.value as QuestionFilter)
                 }
               >
-                <option value="all">כל התשובות</option>
+                <option value="all">בחרי שאלה</option>
                 <option value="feeling_safe">
                   שאלה 1: האם אתה מרגיש בטוח לחצות כביש לבד?
                 </option>
@@ -2248,12 +2695,51 @@ function Admin({
               </div>
             ) : null}
           </div>
+          {filterQuestion !== 'all' && (
+            <section
+              className="question-summary"
+              aria-labelledby="question-summary-title"
+            >
+              <h2 id="question-summary-title">התפלגות התשובות לשאלה</h2>
+              {summaryLoading ? (
+                <p role="status" aria-live="polite">
+                  טוען התפלגות…
+                </p>
+              ) : summaryError ? (
+                <p className="field-error" role="alert">
+                  {summaryError}
+                </p>
+              ) : selectedQuestionSummary ? (
+                <>
+                  <p>
+                    ענו: {selectedQuestionSummary.answered} מתוך{' '}
+                    {summaryResponseCount} תשובות.
+                  </p>
+                  {selectedQuestionSummary.counts.length > 0 ? (
+                    <ul>
+                      {selectedQuestionSummary.counts.map(({ answer, count }) => (
+                        <li key={answer}>
+                          {answer}: {count}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : filterQuestion === 'focus_group_contact' ? (
+                    <p>פרטי הקשר מופיעים ברשימת התשובות שלהלן.</p>
+                  ) : (
+                    <p>אין תשובות לשאלה זו.</p>
+                  )}
+                </>
+              ) : null}
+            </section>
+          )}
           {dataError && (
             <p className="field-error" role="alert">
               {dataError}
             </p>
           )}
-          {loading ? (
+          {filterQuestion === 'all' ? (
+            <p role="status">בחרי שאלה כדי לראות את התשובות אליה.</p>
+          ) : loading ? (
             <p role="status" aria-live="polite">
               טוען תשובות…
             </p>
@@ -2263,28 +2749,14 @@ function Admin({
             <div className="table-scroll" tabIndex={0} aria-label="טבלת תשובות">
               <table>
                 <caption>
-                  תשובות לשאלון, מהחדשה ביותר לישנה ביותר
+                  תשובות לשאלה: {questionFilterLabels[filterQuestion]}
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">מספר תשובה</th>
-                    <th scope="col">פעולות</th>
                     <th scope="col">מועד שליחה</th>
-                    <th scope="col">1. האם מרגיש בטוח לחצות לבד?</th>
-                    <th scope="col">2. הולך עצמאית על מדרכה לצד כביש?</th>
-                    <th scope="col">3. חוצה עצמאית במעבר חצייה?</th>
-                    <th scope="col">4. פירוט הסיבה לחצייה לא קבועה</th>
-                    <th scope="col">5. האם נפגע בחציית כביש?</th>
-                    <th scope="col">6. מספר הפגיעות או מקרי כמעט פגיעה</th>
-                    <th scope="col">7. כיצד מאתר את מעבר החצייה?</th>
-                    <th scope="col">8. השלב המפחיד בחציית כביש</th>
-                    <th scope="col">9. פירוט מה מפחיד</th>
-                    <th scope="col">10. מה יכול לסייע בחצייה?</th>
-                    <th scope="col">11. מין</th>
-                    <th scope="col">12. שנת לידה</th>
-                    <th scope="col">13. זיהוי עצמים עם ניגודיות</th>
-                    <th scope="col">14. אמצעי עזר לניידות</th>
-                    <th scope="col">15. פרטי קשר לשיחת מיקוד</th>
+                    <th scope="col">תשובה</th>
+                    <th scope="col">פעולות</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2293,6 +2765,15 @@ function Admin({
                       <th scope="row">
                         {page * PAGE_SIZE + index + 1}
                       </th>
+                      <td>
+                        <time dateTime={row.submitted_at}>
+                          {new Intl.DateTimeFormat('he-IL', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }).format(new Date(row.submitted_at))}
+                        </time>
+                      </td>
+                      <td>{formatQuestionAnswer(row.answers, filterQuestion)}</td>
                       <td>
                         <button
                           className="secondary-button"
@@ -2311,37 +2792,6 @@ function Admin({
                             : 'מחיקה'}
                         </button>
                       </td>
-                      <td>
-                        <time dateTime={row.submitted_at}>
-                          {new Intl.DateTimeFormat('he-IL', {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          }).format(new Date(row.submitted_at))}
-                        </time>
-                      </td>
-                      <td>{formatSafetyAnswer(row.answers?.feeling_safe)}</td>
-                      <td>
-                        {formatSidewalkAnswer(
-                          row.answers?.sidewalk_independently,
-                        )}
-                      </td>
-                      <td>{row.answers?.crossing_independently ?? '—'}</td>
-                      <td>{row.answers?.crossing_reason || '—'}</td>
-                      <td>
-                        {row.answers?.injured_crossing?.join('; ') || '—'}
-                      </td>
-                      <td>{row.answers?.injury_count || '—'}</td>
-                      <td>{formatCrossingLocationAnswer(row.answers)}</td>
-                      <td>{row.answers?.fear_stages?.join('; ') || '—'}</td>
-                      <td>{row.answers?.fear_details || '—'}</td>
-                      <td>{formatCrossingSupportAnswer(row.answers)}</td>
-                      <td>{row.answers?.gender || '—'}</td>
-                      <td>{row.answers?.birth_year || '—'}</td>
-                      <td>
-                        {formatContrastAnswer(row.answers?.contrast_detection)}
-                      </td>
-                      <td>{formatMobilityAidAnswer(row.answers)}</td>
-                      <td>{row.answers?.focus_group_contact || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -2369,6 +2819,92 @@ function Admin({
               הבא
             </button>
           </div>
+            </>
+          )}
+          {adminView === 'individual' && (
+            <>
+              {dataError && (
+                <p className="field-error" role="alert">
+                  {dataError}
+                </p>
+              )}
+              {loading ? (
+                <p role="status" aria-live="polite">
+                  טוען תשובות…
+                </p>
+              ) : total === 0 ? (
+                <p role="status">עדיין לא התקבלו תשובות לשאלון.</p>
+              ) : !individualRow ? (
+                <p role="status" aria-live="polite">
+                  טוען את התשובה שנבחרה…
+                </p>
+              ) : (
+                <article className="individual-response">
+                  <div className="individual-toolbar">
+                    <div>
+                      <h2>תשובה מספר {selectedResponseNumber + 1}</h2>
+                      <p>
+                        נשלחה ב{' '}
+                        <time dateTime={individualRow.submitted_at}>
+                          {new Intl.DateTimeFormat('he-IL', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }).format(new Date(individualRow.submitted_at))}
+                        </time>
+                      </p>
+                    </div>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      aria-label={`מחיקת תשובה מספר ${selectedResponseNumber + 1}`}
+                      disabled={deletingResponseId !== null}
+                      onClick={() =>
+                        void handleDeleteResponse(
+                          individualRow,
+                          selectedResponseNumber + 1,
+                        )
+                      }
+                    >
+                      {deletingResponseId === individualRow.id
+                        ? 'מוחקת…'
+                        : 'מחיקת תשובה'}
+                    </button>
+                  </div>
+                  <dl className="individual-answers">
+                    {getIndividualAnswerItems(individualRow.answers).map(
+                      ({ label, answer }) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{answer}</dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
+                  <div className="pagination" aria-label="דפדוף בתשובות">
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      disabled={selectedResponseNumber === 0 || loading}
+                      onClick={() => moveIndividualResponse(-1)}
+                    >
+                      התשובה הקודמת
+                    </button>
+                    <span>
+                      תשובה {selectedResponseNumber + 1} מתוך {total}
+                    </span>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      disabled={selectedResponseNumber + 1 >= total || loading}
+                      onClick={() => moveIndividualResponse(1)}
+                    >
+                      התשובה הבאה
+                    </button>
+                  </div>
+                </article>
+              )}
+            </>
+          )}
         </>
       )}
     </section>
