@@ -97,18 +97,18 @@ const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
   focus_group_contact: 'answers->>focus_group_contact',
 }
 const questionFilterLabels: Record<Exclude<QuestionFilter, 'all'>, string> = {
-  feeling_safe: '1. האם אתה מרגיש בטוח לחצות כביש לבד?',
-  sidewalk_independently: '2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי?',
+  feeling_safe: '1. תחושת ביטחון בחציית כביש לבד',
+  sidewalk_independently: '2. הליכה עצמאית על מדרכה לצד כביש',
   sidewalk_other: '2. פירוט תשובת ״אחר״',
-  crossing_independently: '3. האם אתה חוצה כביש באופן עצמאי במעבר חצייה?',
+  crossing_independently: '3. חציית כביש עצמאית במעבר חצייה',
   crossing_reason: '4. פירוט הסיבה לחצייה לא קבועה',
-  injured_crossing: '5. האם נפגעת בחציית כביש?',
+  injured_crossing: '5. פגיעה בחציית כביש',
   injury_count: '6. מספר הפגיעות או מקרי כמעט פגיעה',
-  crossing_location: '7. כיצד אתה מאתר את מעבר החצייה?',
+  crossing_location: '7. איתור מעבר החצייה',
   crossing_location_other: '7. פירוט תשובת ״אחר״',
-  fear_stages: '8. מה השלב בחציית כביש שהכי מפחיד אותך?',
+  fear_stages: '8. השלב המפחיד ביותר בחציית כביש',
   fear_details: '9. פירוט מה מפחיד בשלבים שסומנו',
-  crossing_support: '10. מה יכול לסייע להרגיש בטוח בחצייה?',
+  crossing_support: '10. מה יכול לסייע לתחושת ביטחון בחצייה?',
   crossing_support_other: '10. פירוט תשובת ״אחר״',
   gender: '11. מין',
   birth_year: '12. שנת לידה',
@@ -1646,14 +1646,14 @@ function Admin({
       if (!active) return
       if (adminCheckError) {
         setLoading(false)
-        setDataError('לא הצלחנו לבדוק את הרשאת המנהלת.')
+        setDataError('לא הצלחנו לבדוק את הרשאת הניהול.')
         setRows([])
         setTotal(0)
         return
       }
       if (!adminEntry) {
         setLoading(false)
-        setDataError('לחשבון זה אין הרשאת מנהלת.')
+        setDataError('לחשבון זה אין הרשאת ניהול.')
         setRows([])
         setTotal(0)
         return
@@ -1735,7 +1735,7 @@ function Admin({
       if (!active) return
       setLoading(false)
       if (error) {
-        setDataError('לא הצלחנו לטעון את התשובות. בדקי שיש לך הרשאת מנהלת.')
+        setDataError('לא הצלחנו לטעון את התשובות. יש לבדוק הרשאות ניהול ולנסות שוב.')
         setRows([])
         return
       }
@@ -1768,11 +1768,11 @@ function Admin({
 
         if (!active) return
         if (adminCheckError) {
-          setSummaryError('לא הצלחנו לבדוק את הרשאת המנהלת.')
+          setSummaryError('לא הצלחנו לבדוק את הרשאת הניהול.')
           return
         }
         if (!adminEntry) {
-          setSummaryError('לחשבון זה אין הרשאת מנהלת.')
+          setSummaryError('לחשבון זה אין הרשאת ניהול.')
           return
         }
 
@@ -1788,7 +1788,7 @@ function Admin({
           if (!active) return
           if (error) {
             console.error('Failed to load survey summary:', error)
-            setSummaryError('לא הצלחנו לטעון את סיכום התשובות. נסי שוב.')
+            setSummaryError('לא הצלחנו לטעון את סיכום התשובות. יש לנסות שוב.')
             return
           }
 
@@ -1802,7 +1802,7 @@ function Admin({
         setSummaryQuestions(buildAnswerSummary(answers))
       } catch (error) {
         console.error('Failed to load survey summary:', error)
-        setSummaryError('לא הצלחנו לטעון את סיכום התשובות. נסי שוב.')
+        setSummaryError('לא הצלחנו לטעון את סיכום התשובות. יש לנסות שוב.')
       } finally {
         if (active) setSummaryLoading(false)
       }
@@ -1829,7 +1829,7 @@ function Admin({
 
       if (error || !data?.access_token || !data.refresh_token) {
         if (error) console.error('Admin password sign-in failed:', error)
-        setLoginError('ההתחברות נכשלה. בדקי את שם המשתמש והסיסמה.')
+        setLoginError('ההתחברות נכשלה. יש לבדוק את שם המשתמש והסיסמה.')
         return
       }
 
@@ -1839,11 +1839,11 @@ function Admin({
       })
       if (sessionError) {
         console.error('Failed to establish admin session:', sessionError)
-        setLoginError('ההתחברות נכשלה. נסי שוב.')
+        setLoginError('ההתחברות נכשלה. יש לנסות שוב.')
       }
     } catch (error) {
       console.error('Admin password sign-in failed:', error)
-      setLoginError('ההתחברות נכשלה. בדקי את שם המשתמש והסיסמה.')
+      setLoginError('ההתחברות נכשלה. יש לבדוק את שם המשתמש והסיסמה.')
     }
   }
 
@@ -1869,18 +1869,18 @@ function Admin({
       if (error) {
         console.error('Failed to send admin sign-in link:', error)
         setMagicLinkError(
-          'לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.',
+          'לא הצלחנו לשלוח קישור התחברות. יש לבדוק את החיבור ולנסות שוב.',
         )
         return
       }
 
       setLoginNotice(
-        'אם כתובת הדוא״ל שייכת למנהלת, נשלח אליה קישור התחברות. הקישור תקף ל-60 דקות.',
+        'אם כתובת הדוא״ל משויכת לחשבון ניהול, יישלח אליה קישור התחברות. הקישור תקף ל-60 דקות.',
       )
     } catch (error) {
       console.error('Failed to send admin sign-in link:', error)
       setMagicLinkError(
-        'לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.',
+        'לא הצלחנו לשלוח קישור התחברות. יש לבדוק את החיבור ולנסות שוב.',
       )
     } finally {
       setSendingMagicLink(false)
@@ -1891,7 +1891,7 @@ function Admin({
     if (!supabase) return
     const { error } = await supabase.auth.signOut()
     if (error) {
-      setLoginError('לא הצלחנו להתנתק. נסי שוב.')
+      setLoginError('לא הצלחנו להתנתק. יש לנסות שוב.')
     }
   }
 
@@ -1910,7 +1910,7 @@ function Admin({
     if (!confirmed) return
 
     setDataError('')
-    setDeleteNotice(`מוחקת את תשובה מספר ${responseNumber}…`)
+    setDeleteNotice(`מחיקת תשובה מספר ${responseNumber} מתבצעת…`)
     setDeletingResponseId(row.id)
 
     try {
@@ -1921,7 +1921,7 @@ function Admin({
 
       if (error) {
         console.error('Failed to delete survey response:', error)
-        setDataError('לא הצלחנו למחוק את התשובה. בדקי את החיבור ונסי שוב.')
+        setDataError('לא הצלחנו למחוק את התשובה. יש לבדוק את החיבור ולנסות שוב.')
         setDeleteNotice('')
         return
       }
@@ -1946,7 +1946,7 @@ function Admin({
       }
     } catch (error) {
       console.error('Failed to delete survey response:', error)
-      setDataError('לא הצלחנו למחוק את התשובה. בדקי את החיבור ונסי שוב.')
+      setDataError('לא הצלחנו למחוק את התשובה. יש לבדוק את החיבור ולנסות שוב.')
       setDeleteNotice('')
     } finally {
       setDeletingResponseId(null)
@@ -2197,7 +2197,7 @@ function Admin({
       case 'focus_group_contact':
         return answers.focus_group_contact || '—'
       case 'all':
-        return 'בחרי שאלה'
+        return 'יש לבחור שאלה'
     }
   }
 
@@ -2267,18 +2267,18 @@ function Admin({
   return (
     <section className="content-card admin-card" aria-labelledby="admin-title">
       <h1 id="admin-title" ref={headingRef} tabIndex={-1}>
-        אזור מנהלת
+        אזור ניהול
       </h1>
 
       {!isSupabaseConfigured ? (
         <p className="notice notice-info">
-          אזור המנהלת יהיה זמין לאחר הגדרת החיבור ל-Supabase.
+          אזור הניהול יהיה זמין לאחר הגדרת החיבור ל-Supabase.
         </p>
       ) : !session ? (
         <>
           <form className="login-form" onSubmit={handleLogin}>
             <p>
-              התחברי עם שם המשתמש admin והסיסמה, או בקשי קישור התחברות למייל.
+              אפשר להתחבר עם שם המשתמש admin והסיסמה, או לבקש קישור התחברות למייל.
             </p>
             <div className="form-field">
               <label htmlFor="admin-username">שם משתמש</label>
@@ -2350,7 +2350,7 @@ function Admin({
       ) : (
         <>
           <div className="admin-toolbar">
-            <p>מחוברות כמנהלת. מספר תשובות: {total}</p>
+            <p>סטטוס חיבור: פעיל. מספר תשובות: {total}</p>
             <button className="secondary-button" type="button" onClick={handleLogout}>
               התנתקות
             </button>
@@ -2411,7 +2411,7 @@ function Admin({
               )}
               {summaryLoading ? (
                 <p role="status" aria-live="polite">
-                  טוען סיכום תשובות…
+                  טעינת סיכום התשובות…
                 </p>
               ) : summaryResponseCount === 0 ? (
                 <p role="status">עדיין לא התקבלו תשובות לשאלון.</p>
@@ -2461,63 +2461,15 @@ function Admin({
                   changeQuestionFilter(event.target.value as QuestionFilter)
                 }
               >
-                <option value="all">בחרי שאלה</option>
-                <option value="feeling_safe">
-                  שאלה 1: האם אתה מרגיש בטוח לחצות כביש לבד?
-                </option>
-                <option value="sidewalk_independently">
-                  שאלה 2: האם אתה הולך על מדרכה לצד כביש באופן עצמאי?
-                </option>
-                <option value="sidewalk_other">
-                  שאלה 2: פירוט תשובת ״אחר״
-                </option>
-                <option value="crossing_independently">
-                  שאלה 3: האם אתה חוצה כביש באופן עצמאי במעבר חצייה?
-                </option>
-                <option value="crossing_reason">
-                  שאלה 4: פירוט הסיבה לחצייה לא קבועה
-                </option>
-                <option value="injured_crossing">
-                  שאלה 5: האם נפגעת בחציית כביש?
-                </option>
-                <option value="injury_count">
-                  שאלה 6: מספר הפגיעות או מקרי כמעט פגיעה
-                </option>
-                <option value="crossing_location">
-                  שאלה 7: כיצד אתה מאתר את מעבר החצייה?
-                </option>
-                <option value="crossing_location_other">
-                  שאלה 7: פירוט תשובת ״אחר״
-                </option>
-                <option value="fear_stages">
-                  שאלה 8: מה השלב בחציית כביש שהכי מפחיד אותך?
-                </option>
-                <option value="fear_details">
-                  שאלה 9: פירוט מה מפחיד בשלבים שסומנו
-                </option>
-                <option value="crossing_support">
-                  שאלה 10: מה יכול לסייע להרגיש בטוח בחצייה?
-                </option>
-                <option value="crossing_support_other">
-                  שאלה 10: פירוט תשובת ״אחר״
-                </option>
-                <option value="gender">שאלה 11: מין</option>
-                <option value="birth_year">שאלה 12: שנת לידה</option>
-                <option value="contrast_detection">
-                  שאלה 13: זיהוי עצמים עם ניגודיות
-                </option>
-                <option value="contrast_detection_other">
-                  שאלה 13: פירוט תשובת ״אחר״
-                </option>
-                <option value="mobility_aids">
-                  שאלה 14: אמצעי עזר לניידות
-                </option>
-                <option value="mobility_aids_other">
-                  שאלה 14: פירוט תשובת ״אחר״
-                </option>
-                <option value="focus_group_contact">
-                  שאלה 15: שם פרטי ומספר טלפון
-                </option>
+                <option value="all">בחירת שאלה</option>
+                {(Object.keys(questionFilterLabels) as Exclude<
+                  QuestionFilter,
+                  'all'
+                >[]).map((question) => (
+                  <option key={question} value={question}>
+                    {questionFilterLabels[question]}
+                  </option>
+                ))}
               </select>
             </div>
             {isTextAnswerFilter ? (
@@ -2618,7 +2570,7 @@ function Admin({
               <h2 id="question-summary-title">התפלגות התשובות לשאלה</h2>
               {summaryLoading ? (
                 <p role="status" aria-live="polite">
-                  טוען התפלגות…
+                  טעינת התפלגות התשובות…
                 </p>
               ) : summaryError ? (
                 <p className="field-error" role="alert">
@@ -2653,10 +2605,10 @@ function Admin({
             </p>
           )}
           {filterQuestion === 'all' ? (
-            <p role="status">בחרי שאלה כדי לראות את התשובות אליה.</p>
+            <p role="status">יש לבחור שאלה כדי להציג את התשובות.</p>
           ) : loading ? (
             <p role="status" aria-live="polite">
-              טוען תשובות…
+              טעינת התשובות…
             </p>
           ) : rows.length === 0 ? (
             <p role="status">לא נמצאו תשובות להצגה.</p>
@@ -2703,7 +2655,7 @@ function Admin({
                           }
                         >
                           {deletingResponseId === row.id
-                            ? 'מוחקת…'
+                            ? 'המחיקה מתבצעת…'
                             : 'מחיקה'}
                         </button>
                       </td>
@@ -2745,13 +2697,13 @@ function Admin({
               )}
               {loading ? (
                 <p role="status" aria-live="polite">
-                  טוען תשובות…
+                  טעינת התשובות…
                 </p>
               ) : total === 0 ? (
                 <p role="status">עדיין לא התקבלו תשובות לשאלון.</p>
               ) : !individualRow ? (
                 <p role="status" aria-live="polite">
-                  טוען את התשובה שנבחרה…
+                  טעינת התשובה המסומנת…
                 </p>
               ) : (
                 <article className="individual-response">
@@ -2781,7 +2733,7 @@ function Admin({
                       }
                     >
                       {deletingResponseId === individualRow.id
-                        ? 'מוחקת…'
+                        ? 'המחיקה מתבצעת…'
                         : 'מחיקת תשובה'}
                     </button>
                   </div>
