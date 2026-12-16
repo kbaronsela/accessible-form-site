@@ -1985,35 +1985,20 @@ function Admin({
         ]),
       ]
 
-      const csvCell = (value: string | number) => {
-        const text = String(value)
-        const safeText = /^[\s\uFEFF]*[=+\-@]/.test(text) ? `'${text}` : text
-        return `"${safeText.replace(/"/g, '""')}"`
-      }
-      const csvContent = [
-        'sep=;',
-        ...exportRows.map((row) => row.map(csvCell).join(';')),
-      ].join('\r\n')
-      const csvBytes = new Uint8Array(csvContent.length * 2 + 2)
-      csvBytes[0] = 0xff
-      csvBytes[1] = 0xfe
-      for (let index = 0; index < csvContent.length; index += 1) {
-        const codeUnit = csvContent.charCodeAt(index)
-        csvBytes[index * 2 + 2] = codeUnit & 0xff
-        csvBytes[index * 2 + 3] = codeUnit >> 8
-      }
-      const file = new Blob([csvBytes], {
-        type: 'text/csv;charset=utf-16le',
-      })
-      const downloadUrl = URL.createObjectURL(file)
-      const downloadLink = document.createElement('a')
-      downloadLink.href = downloadUrl
-      downloadLink.download = `תשובות-שאלון-${new Date().toISOString().slice(0, 10)}.csv`
-      document.body.append(downloadLink)
-      downloadLink.click()
-      downloadLink.remove()
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0)
-      setExportNotice('קובץ התשובות מוכן לפתיחה ב-Excel.')
+      const XLSX = await import('@e965/xlsx')
+      const worksheet = XLSX.utils.aoa_to_sheet(exportRows)
+      worksheet['!cols'] = [
+        { wch: 14 },
+        { wch: 22 },
+        ...answerHeaders.map(() => ({ wch: 42 })),
+      ]
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'תשובות')
+      XLSX.writeFile(
+        workbook,
+        `תשובות-שאלון-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      )
+      setExportNotice('קובץ התשובות מוכן להורדה.')
     } catch (error) {
       console.error('Failed to export survey responses:', error)
       setExportError('לא הצלחנו לייצא את התשובות. יש לנסות שוב.')
@@ -2511,7 +2496,7 @@ function Admin({
             >
               {exporting
                 ? 'מכין קובץ…'
-                : 'ייצוא כל התשובות לאקסל (CSV)'}
+                : 'ייצוא כל התשובות לאקסל'}
             </button>
             <button className="secondary-button" type="button" onClick={handleLogout}>
               התנתקות
