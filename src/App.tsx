@@ -141,7 +141,7 @@ function moveRovingFocus(
 
 function App() {
   const [view, setView] = useState<'survey' | 'admin'>(() =>
-    window.location.hash === '#/admin' ? 'admin' : 'survey',
+    isAdminLocation() ? 'admin' : 'survey',
   )
   const headingRef = useRef<HTMLHeadingElement>(null)
 
@@ -151,7 +151,7 @@ function App() {
 
   useEffect(() => {
     function syncViewFromLocation() {
-      if (window.location.hash === '#/admin') {
+      if (isAdminLocation()) {
         setView('admin')
       } else if (
         window.location.hash === '' ||
@@ -182,7 +182,11 @@ function App() {
           <nav aria-label="ניווט ראשי">
             <a
               className="text-button"
-              href={window.location.pathname + window.location.search}
+              href={
+                window.location.pathname +
+                window.location.search +
+                '#/survey'
+              }
             >
               חזרה לשאלון
             </a>
@@ -204,6 +208,12 @@ function App() {
       </footer>
     </>
   )
+}
+
+function isAdminLocation() {
+  if (window.location.hash === '#/admin') return true
+  if (window.location.hash === '#/survey') return false
+  return new URLSearchParams(window.location.search).get('admin') === '1'
 }
 
 function Survey({
@@ -1547,7 +1557,10 @@ function Admin({
   const [session, setSession] = useState<Session | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [loginNotice, setLoginNotice] = useState('')
   const [loginError, setLoginError] = useState('')
+  const [sendingMagicLink, setSendingMagicLink] = useState(false)
+  const emailInputRef = useRef<HTMLInputElement>(null)
   const [rows, setRows] = useState<ResponseRow[]>([])
   const [loading, setLoading] = useState(false)
   const [dataError, setDataError] = useState('')
@@ -1696,11 +1709,48 @@ function Admin({
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoginError('')
+    setLoginNotice('')
     if (!supabase) return
 
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
       setLoginError('ההתחברות נכשלה. בדקי את כתובת הדוא״ל והסיסמה.')
+    }
+  }
+
+  async function handleSendMagicLink() {
+    setLoginError('')
+    setLoginNotice('')
+    if (!emailInputRef.current?.reportValidity() || !supabase) return
+
+    const redirectUrl = new URL(window.location.href)
+    redirectUrl.searchParams.set('admin', '1')
+    redirectUrl.hash = ''
+
+    setSendingMagicLink(true)
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: {
+          emailRedirectTo: redirectUrl.toString(),
+          shouldCreateUser: false,
+        },
+      })
+
+      if (error) {
+        console.error('Failed to send admin sign-in link:', error)
+        setLoginError('לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.')
+        return
+      }
+
+      setLoginNotice(
+        'אם כתובת הדוא״ל שייכת למנהלת, נשלח אליה קישור התחברות. הקישור תקף ל-60 דקות.',
+      )
+    } catch (error) {
+      console.error('Failed to send admin sign-in link:', error)
+      setLoginError('לא הצלחנו לשלוח קישור התחברות. בדקי את החיבור ונסי שוב.')
+    } finally {
+      setSendingMagicLink(false)
     }
   }
 
@@ -1795,6 +1845,7 @@ function Admin({
             <label htmlFor="admin-email">כתובת דוא״ל</label>
             <input
               id="admin-email"
+              ref={emailInputRef}
               type="email"
               autoComplete="username"
               required
@@ -1821,6 +1872,19 @@ function Admin({
           <button className="primary-button" type="submit">
             כניסה
           </button>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={handleSendMagicLink}
+            disabled={sendingMagicLink}
+          >
+            {sendingMagicLink ? 'שולח קישור…' : 'שליחת קישור התחברות למייל'}
+          </button>
+          {loginNotice && (
+            <p className="notice" role="status" aria-live="polite">
+              {loginNotice}
+            </p>
+          )}
         </form>
       ) : (
         <>
