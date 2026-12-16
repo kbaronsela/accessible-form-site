@@ -1596,6 +1596,7 @@ function Admin({
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loginNotice, setLoginNotice] = useState('')
   const [loginError, setLoginError] = useState('')
   const [magicLinkError, setMagicLinkError] = useState('')
@@ -1637,6 +1638,10 @@ function Admin({
     })
     return () => data.subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    setShowPassword(false)
+  }, [session])
 
   useEffect(() => {
     if (!supabase || !session) return
@@ -2305,12 +2310,21 @@ function Admin({
               <label htmlFor="admin-password">סיסמה</label>
               <input
                 id="admin-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
+              <label className="option">
+                <input
+                  type="checkbox"
+                  aria-controls="admin-password"
+                  checked={showPassword}
+                  onChange={(event) => setShowPassword(event.target.checked)}
+                />
+                הצגת הסיסמה
+              </label>
             </div>
             {loginError && (
               <p className="field-error" role="alert">
