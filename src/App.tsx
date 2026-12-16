@@ -26,6 +26,20 @@ const crossingLocationOptions = [
   'אני שומע את הרמזור המתקתק, אם ישנו',
   'אחר',
 ] as const
+const fearStageOptions = [
+  'הירידה מהמדרכה לכביש',
+  'ההליכה על הכביש עצמו',
+  'לעבור על אי תנועה באמצע הכביש',
+] as const
+const crossingSupportOptions = [
+  'איתור מיקומו של מעבר החצייה',
+  'לאתר בקלות את הרמזור המתקתק',
+  'לזהות בבירור מתי נגמרת המדרכה ומתי מתחיל הכביש',
+  'לשמור על הליכה בתוך תחום מעבר החצייה',
+  'לזהות בבירור מתי מתחיל ונגמר אי תנועה במרכז הכביש',
+  'אחר',
+] as const
+const genderOptions = ['נקבה', 'זכר'] as const
 
 const safetyOptions: { value: SafetyChoice; label: string }[] = [
   { value: 'yes', label: 'כן' },
@@ -47,11 +61,20 @@ type QuestionFilter =
   | 'injury_count'
   | 'crossing_location'
   | 'crossing_location_other'
+  | 'fear_stages'
+  | 'fear_details'
+  | 'crossing_support'
+  | 'crossing_support_other'
+  | 'gender'
+  | 'birth_year'
 const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
   sidewalk_other: 'answers->sidewalk_independently->>text',
   crossing_reason: 'answers->>crossing_reason',
   injury_count: 'answers->>injury_count',
   crossing_location_other: 'answers->>crossing_location_other',
+  fear_details: 'answers->>fear_details',
+  crossing_support_other: 'answers->>crossing_support_other',
+  birth_year: 'answers->>birth_year',
 }
 type Answers = {
   feeling_safe: { choice: SafetyChoice; text?: string }
@@ -62,6 +85,12 @@ type Answers = {
   injury_count?: string
   crossing_location?: string[]
   crossing_location_other?: string
+  fear_stages?: string[]
+  fear_details?: string
+  crossing_support?: string[]
+  crossing_support_other?: string
+  gender?: (typeof genderOptions)[number]
+  birth_year?: string
 }
 type ResponseRow = {
   id: string
@@ -144,7 +173,7 @@ function App() {
         )}
       </main>
       <footer className="site-footer">
-        <p>השאלון אינו מבקש שם או פרטים מזהים.</p>
+        <p>השאלון אינו מבקש שם או פרטי קשר.</p>
       </footer>
     </>
   )
@@ -165,25 +194,44 @@ function Survey({
   const [injuryCount, setInjuryCount] = useState('')
   const [crossingLocationChoices, setCrossingLocationChoices] = useState<string[]>([])
   const [crossingLocationOtherText, setCrossingLocationOtherText] = useState('')
+  const [fearStageChoices, setFearStageChoices] = useState<string[]>([])
+  const [fearDetails, setFearDetails] = useState('')
+  const [crossingSupportChoices, setCrossingSupportChoices] = useState<string[]>([])
+  const [crossingSupportOtherText, setCrossingSupportOtherText] = useState('')
+  const [genderChoice, setGenderChoice] = useState<(typeof genderOptions)[number] | ''>('')
+  const [birthYear, setBirthYear] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [currentPage, setCurrentPage] = useState<1 | 2>(1)
   const [activeSafetyOption, setActiveSafetyOption] = useState(0)
   const [activeSidewalkOption, setActiveSidewalkOption] = useState(0)
   const [activeCrossingOption, setActiveCrossingOption] = useState(0)
   const [activeInjuryOption, setActiveInjuryOption] = useState(0)
   const [activeCrossingLocationOption, setActiveCrossingLocationOption] =
     useState(0)
+  const [activeFearStageOption, setActiveFearStageOption] = useState(0)
+  const [activeCrossingSupportOption, setActiveCrossingSupportOption] =
+    useState(0)
+  const [activeGenderOption, setActiveGenderOption] = useState(0)
   const [focusCrossingLocationOther, setFocusCrossingLocationOther] =
+    useState(false)
+  const [focusCrossingSupportOther, setFocusCrossingSupportOther] =
     useState(false)
   const safetyOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const sidewalkOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const crossingOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const injuryOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const crossingLocationOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const fearStageOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const crossingSupportOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const genderOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const otherTextRef = useRef<HTMLInputElement>(null)
   const sidewalkOtherTextRef = useRef<HTMLInputElement>(null)
   const crossingLocationOtherTextRef = useRef<HTMLInputElement>(null)
+  const crossingSupportOtherTextRef = useRef<HTMLInputElement>(null)
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null)
+  const previousPageRef = useRef(currentPage)
 
   useEffect(() => {
     if (safetyChoice === 'other') {
@@ -207,6 +255,26 @@ function Survey({
     }
   }, [crossingLocationChoices, focusCrossingLocationOther])
 
+  useEffect(() => {
+    if (
+      focusCrossingSupportOther &&
+      crossingSupportChoices.includes('אחר')
+    ) {
+      crossingSupportOtherTextRef.current?.focus()
+      setFocusCrossingSupportOther(false)
+    }
+  }, [crossingSupportChoices, focusCrossingSupportOther])
+
+  useEffect(() => {
+    if (previousPageRef.current === currentPage) return
+    if (currentPage === 2) {
+      pageHeadingRef.current?.focus()
+    } else {
+      headingRef.current?.focus()
+    }
+    previousPageRef.current = currentPage
+  }, [currentPage, headingRef])
+
   function toggleInjury(value: string) {
     setInjuryChoices((current) =>
       current.includes(value)
@@ -215,8 +283,7 @@ function Survey({
     )
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function validateFirstPage() {
     setNotice('')
     const nextErrors: Record<string, string> = {}
 
@@ -245,6 +312,18 @@ function Survey({
       nextErrors.crossing_location_other =
         'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
     }
+    if (fearStageChoices.length === 0) {
+      nextErrors.fear_stages = 'יש לבחור לפחות תשובה אחת.'
+    }
+    if (crossingSupportChoices.length === 0) {
+      nextErrors.crossing_support = 'יש לבחור לפחות תשובה אחת.'
+    } else if (
+      crossingSupportChoices.includes('אחר') &&
+      !crossingSupportOtherText.trim()
+    ) {
+      nextErrors.crossing_support_other =
+        'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
@@ -266,6 +345,44 @@ function Survey({
         ]?.focus()
       } else if (nextErrors.crossing_location_other) {
         crossingLocationOtherTextRef.current?.focus()
+      } else if (nextErrors.fear_stages) {
+        fearStageOptionRefs.current[activeFearStageOption]?.focus()
+      } else if (nextErrors.crossing_support) {
+        crossingSupportOptionRefs.current[
+          activeCrossingSupportOption
+        ]?.focus()
+      } else if (nextErrors.crossing_support_other) {
+        crossingSupportOtherTextRef.current?.focus()
+      }
+      return false
+    }
+
+    setErrors({})
+    return true
+  }
+
+  function handleNextPage() {
+    if (validateFirstPage()) {
+      setCurrentPage(2)
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setNotice('')
+    const nextErrors: Record<string, string> = {}
+    if (!genderChoice) {
+      nextErrors.gender = 'יש לבחור תשובה לשאלה זו.'
+    }
+    if (!/^\d{4}$/.test(birthYear) || Number(birthYear) > new Date().getFullYear()) {
+      nextErrors.birth_year = 'יש להזין שנת לידה תקינה בת ארבע ספרות.'
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors)
+      if (nextErrors.gender) {
+        genderOptionRefs.current[activeGenderOption]?.focus()
+      } else {
+        document.getElementById('birth-year')?.focus()
       }
       return
     }
@@ -295,6 +412,15 @@ function Survey({
       crossingLocationOtherText.trim()
         ? { crossing_location_other: crossingLocationOtherText.trim() }
         : {}),
+      fear_stages: fearStageChoices,
+      ...(fearDetails.trim() ? { fear_details: fearDetails.trim() } : {}),
+      crossing_support: crossingSupportChoices,
+      ...(crossingSupportChoices.includes('אחר') &&
+      crossingSupportOtherText.trim()
+        ? { crossing_support_other: crossingSupportOtherText.trim() }
+        : {}),
+      gender: genderChoice as (typeof genderOptions)[number],
+      birth_year: birthYear,
     }
 
     setSubmitting(true)
@@ -316,7 +442,14 @@ function Survey({
     setInjuryCount('')
     setCrossingLocationChoices([])
     setCrossingLocationOtherText('')
+    setFearStageChoices([])
+    setFearDetails('')
+    setCrossingSupportChoices([])
+    setCrossingSupportOtherText('')
+    setGenderChoice('')
+    setBirthYear('')
     setErrors({})
+    setCurrentPage(1)
     setNotice('התשובות נשלחו בהצלחה. תודה שהשתתפת!')
   }
 
@@ -345,437 +478,729 @@ function Survey({
       )}
 
       <form onSubmit={handleSubmit} noValidate>
-        <fieldset
-          className="question"
-          aria-describedby={errors.feeling_safe ? 'safe-error' : undefined}
-        >
-          <legend tabIndex={0}>
-            1. האם אתה מרגיש בטוח לחצות כביש לבד? <span>(חובה)</span>
-          </legend>
-          <div className="option-list">
-            {safetyOptions.map((option, index) => (
-              <label className="option" key={option.value}>
-                <input
-                  ref={(element) => {
-                    safetyOptionRefs.current[index] = element
-                  }}
-                  type="radio"
-                  name="feeling_safe"
-                  value={option.value}
-                  checked={safetyChoice === option.value}
-                  tabIndex={activeSafetyOption === index ? 0 : -1}
-                  required
-                  aria-invalid={Boolean(errors.feeling_safe)}
-                  aria-describedby={
-                    errors.feeling_safe ? 'safe-error' : undefined
-                  }
-                  onFocus={() => setActiveSafetyOption(index)}
-                  onKeyDown={(event) =>
-                    moveRovingFocus(
-                      event,
-                      safetyOptionRefs.current,
-                      index,
-                      setActiveSafetyOption,
-                    )
-                  }
-                  onChange={() => {
-                    setSafetyChoice(option.value)
-                    setErrors((current) => ({ ...current, feeling_safe: '' }))
-                  }}
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
-          </div>
-          {safetyChoice === 'other' && (
-            <div className="other-field">
-              <label htmlFor="other-text">נא לפרט את התשובה</label>
-              <input
-                ref={otherTextRef}
-                id="other-text"
-                type="text"
-                value={otherText}
-                required
-                aria-invalid={Boolean(errors.other_text)}
-                aria-describedby={errors.other_text ? 'other-error' : undefined}
-                onChange={(event) => {
-                  setOtherText(event.target.value)
-                  setErrors((current) => ({ ...current, other_text: '' }))
-                }}
-              />
-              {errors.other_text && (
-                <p className="field-error" id="other-error">
-                  {errors.other_text}
-                </p>
-              )}
-            </div>
-          )}
-          {errors.feeling_safe && (
-            <p className="field-error" id="safe-error">
-              {errors.feeling_safe}
-            </p>
-          )}
-        </fieldset>
-
-        <fieldset
-          className="question"
-          aria-required="true"
-          aria-describedby={
-            errors.sidewalk_independently
-              ? 'sidewalk-error'
-              : errors.sidewalk_other
-                ? 'sidewalk-other-error'
-                : undefined
-          }
-        >
-          <legend tabIndex={0}>
-            2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי? <span>(חובה)</span>
-          </legend>
-          <div className="option-list">
-            {sidewalkOptions.map((option, index) => (
-              <label className="option" key={option.value}>
-                <input
-                  ref={(element) => {
-                    sidewalkOptionRefs.current[index] = element
-                  }}
-                  type="radio"
-                  name="sidewalk_independently"
-                  value={option.value}
-                  checked={sidewalkChoice === option.value}
-                  tabIndex={activeSidewalkOption === index ? 0 : -1}
-                  required
-                  aria-invalid={Boolean(
-                    errors.sidewalk_independently || errors.sidewalk_other,
-                  )}
-                  aria-describedby={
-                    errors.sidewalk_independently
-                      ? 'sidewalk-error'
-                      : errors.sidewalk_other
-                        ? 'sidewalk-other-error'
-                        : undefined
-                  }
-                  onFocus={() => setActiveSidewalkOption(index)}
-                  onKeyDown={(event) =>
-                    moveRovingFocus(
-                      event,
-                      sidewalkOptionRefs.current,
-                      index,
-                      setActiveSidewalkOption,
-                    )
-                  }
-                  onChange={() => {
-                    setSidewalkChoice(option.value)
-                    if (option.value !== 'other') {
-                      setSidewalkOtherText('')
+        <div hidden={currentPage !== 1}>
+          <fieldset
+            className="question"
+            aria-describedby={errors.feeling_safe ? 'safe-error' : undefined}
+          >
+            <legend tabIndex={0}>
+              1. האם אתה מרגיש בטוח לחצות כביש לבד? <span>(חובה)</span>
+            </legend>
+            <div className="option-list">
+              {safetyOptions.map((option, index) => (
+                <label className="option" key={option.value}>
+                  <input
+                    ref={(element) => {
+                      safetyOptionRefs.current[index] = element
+                    }}
+                    type="radio"
+                    name="feeling_safe"
+                    value={option.value}
+                    checked={safetyChoice === option.value}
+                    tabIndex={activeSafetyOption === index ? 0 : -1}
+                    required
+                    aria-invalid={Boolean(errors.feeling_safe)}
+                    aria-describedby={
+                      errors.feeling_safe ? 'safe-error' : undefined
                     }
-                    setErrors((current) => ({
-                      ...current,
-                      sidewalk_independently: '',
-                      sidewalk_other: '',
-                    }))
-                  }}
-                />
-                <span>{option.label}</span>
-              </label>
-            ))}
-          </div>
-          {sidewalkChoice === 'other' && (
-            <div className="other-field">
-              <label htmlFor="sidewalk-other-text">נא לפרט את התשובה</label>
-              <input
-                ref={sidewalkOtherTextRef}
-                id="sidewalk-other-text"
-                type="text"
-                value={sidewalkOtherText}
-                required
-                aria-invalid={Boolean(errors.sidewalk_other)}
-                aria-describedby={
-                  errors.sidewalk_other ? 'sidewalk-other-error' : undefined
-                }
-                onChange={(event) => {
-                  setSidewalkOtherText(event.target.value)
-                  setErrors((current) => ({ ...current, sidewalk_other: '' }))
-                }}
-              />
-              {errors.sidewalk_other && (
-                <p className="field-error" id="sidewalk-other-error">
-                  {errors.sidewalk_other}
-                </p>
-              )}
-            </div>
-          )}
-          {errors.sidewalk_independently && (
-            <p className="field-error" id="sidewalk-error">
-              {errors.sidewalk_independently}
-            </p>
-          )}
-        </fieldset>
-
-        <fieldset
-          className="question"
-          aria-required="true"
-          aria-describedby={
-            errors.crossing_independently ? 'crossing-error' : undefined
-          }
-        >
-          <legend tabIndex={0}>
-            3. האם אתה חוצה כביש באופן עצמאי במעבר חצייה? <span>(חובה)</span>
-          </legend>
-          <div className="option-list">
-            {crossingOptions.map((option, index) => (
-              <label className="option" key={option}>
-                <input
-                  ref={(element) => {
-                    crossingOptionRefs.current[index] = element
-                  }}
-                  type="radio"
-                  name="crossing_independently"
-                  value={option}
-                  checked={crossingChoice === option}
-                  tabIndex={activeCrossingOption === index ? 0 : -1}
-                  required
-                  aria-invalid={Boolean(errors.crossing_independently)}
-                  aria-describedby={
-                    errors.crossing_independently
-                      ? 'crossing-error'
-                      : undefined
-                  }
-                  onFocus={() => setActiveCrossingOption(index)}
-                  onKeyDown={(event) =>
-                    moveRovingFocus(
-                      event,
-                      crossingOptionRefs.current,
-                      index,
-                      setActiveCrossingOption,
-                    )
-                  }
-                  onChange={() => {
-                    setCrossingChoice(option)
-                    if (option !== 'לעיתים כן ולעיתים לא') {
-                      setCrossingReason('')
+                    onFocus={() => setActiveSafetyOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        safetyOptionRefs.current,
+                        index,
+                        setActiveSafetyOption,
+                      )
                     }
-                    setErrors((current) => ({
-                      ...current,
-                      crossing_independently: '',
-                    }))
+                    onChange={() => {
+                      setSafetyChoice(option.value)
+                      setErrors((current) => ({ ...current, feeling_safe: '' }))
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+            {safetyChoice === 'other' && (
+              <div className="other-field">
+                <label htmlFor="other-text">נא לפרט את התשובה</label>
+                <input
+                  ref={otherTextRef}
+                  id="other-text"
+                  type="text"
+                  value={otherText}
+                  required
+                  aria-invalid={Boolean(errors.other_text)}
+                  aria-describedby={errors.other_text ? 'other-error' : undefined}
+                  onChange={(event) => {
+                    setOtherText(event.target.value)
+                    setErrors((current) => ({ ...current, other_text: '' }))
                   }}
                 />
-                <span>{option}</span>
-              </label>
-            ))}
-          </div>
-          {errors.crossing_independently && (
-            <p className="field-error" id="crossing-error">
-              {errors.crossing_independently}
-            </p>
-          )}
-        </fieldset>
+                {errors.other_text && (
+                  <p className="field-error" id="other-error">
+                    {errors.other_text}
+                  </p>
+                )}
+              </div>
+            )}
+            {errors.feeling_safe && (
+              <p className="field-error" id="safe-error">
+                {errors.feeling_safe}
+              </p>
+            )}
+          </fieldset>
 
-        <fieldset className="question">
-          <legend tabIndex={0}>
-            4. אם ענית ״לעיתים כן ולעיתים לא״ בשאלה הקודמת, נשמח שתפרט מדוע
-            <span> (רשות)</span>
-          </legend>
-          <div className="other-field">
-            <label htmlFor="crossing-reason">פירוט</label>
-            <textarea
-              id="crossing-reason"
-              rows={4}
-              value={crossingReason}
-              onChange={(event) => setCrossingReason(event.target.value)}
-            />
-          </div>
-        </fieldset>
-
-        <fieldset
-          className="question"
-          aria-required="true"
-          aria-describedby={
-            errors.injured_crossing ? 'injury-error' : undefined
-          }
-        >
-          <legend tabIndex={0} aria-describedby="injury-hint">
-            5. האם נפגעת בחציית כביש? <span>(חובה)</span>
-          </legend>
-          <p className="question-hint" id="injury-hint">
-            אפשר לבחור כמה תשובות.
-          </p>
-          <div className="option-list">
-            {injuryOptions.map((option, index) => (
-              <label className="option" key={option}>
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.sidewalk_independently
+                ? 'sidewalk-error'
+                : errors.sidewalk_other
+                  ? 'sidewalk-other-error'
+                  : undefined
+            }
+          >
+            <legend tabIndex={0}>
+              2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי? <span>(חובה)</span>
+            </legend>
+            <div className="option-list">
+              {sidewalkOptions.map((option, index) => (
+                <label className="option" key={option.value}>
+                  <input
+                    ref={(element) => {
+                      sidewalkOptionRefs.current[index] = element
+                    }}
+                    type="radio"
+                    name="sidewalk_independently"
+                    value={option.value}
+                    checked={sidewalkChoice === option.value}
+                    tabIndex={activeSidewalkOption === index ? 0 : -1}
+                    required
+                    aria-invalid={Boolean(
+                      errors.sidewalk_independently || errors.sidewalk_other,
+                    )}
+                    aria-describedby={
+                      errors.sidewalk_independently
+                        ? 'sidewalk-error'
+                        : errors.sidewalk_other
+                          ? 'sidewalk-other-error'
+                          : undefined
+                    }
+                    onFocus={() => setActiveSidewalkOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        sidewalkOptionRefs.current,
+                        index,
+                        setActiveSidewalkOption,
+                      )
+                    }
+                    onChange={() => {
+                      setSidewalkChoice(option.value)
+                      if (option.value !== 'other') {
+                        setSidewalkOtherText('')
+                      }
+                      setErrors((current) => ({
+                        ...current,
+                        sidewalk_independently: '',
+                        sidewalk_other: '',
+                      }))
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+            {sidewalkChoice === 'other' && (
+              <div className="other-field">
+                <label htmlFor="sidewalk-other-text">נא לפרט את התשובה</label>
                 <input
-                  ref={(element) => {
-                    injuryOptionRefs.current[index] = element
-                  }}
-                  type="checkbox"
-                  name="injured_crossing"
-                  value={option}
-                  checked={injuryChoices.includes(option)}
-                  tabIndex={activeInjuryOption === index ? 0 : -1}
-                  aria-invalid={Boolean(errors.injured_crossing)}
+                  ref={sidewalkOtherTextRef}
+                  id="sidewalk-other-text"
+                  type="text"
+                  value={sidewalkOtherText}
+                  required
+                  aria-invalid={Boolean(errors.sidewalk_other)}
                   aria-describedby={
-                    errors.injured_crossing
-                      ? 'injury-hint injury-error'
-                      : 'injury-hint'
-                  }
-                  onFocus={() => setActiveInjuryOption(index)}
-                  onKeyDown={(event) =>
-                    moveRovingFocus(
-                      event,
-                      injuryOptionRefs.current,
-                      index,
-                      setActiveInjuryOption,
-                    )
-                  }
-                  onChange={() => {
-                    toggleInjury(option)
-                    setErrors((current) => ({
-                      ...current,
-                      injured_crossing: '',
-                    }))
-                  }}
-                />
-                <span>{option}</span>
-              </label>
-            ))}
-          </div>
-          {errors.injured_crossing && (
-            <p className="field-error" id="injury-error">
-              {errors.injured_crossing}
-            </p>
-          )}
-        </fieldset>
-
-        <fieldset className="question">
-          <legend tabIndex={0}>
-            6. אם נפגעת או היית קרוב לפגיעה, ציין כמה פעמים <span>(רשות)</span>
-          </legend>
-          <div className="other-field">
-            <label htmlFor="injury-count">כמה פעמים?</label>
-            <input
-              id="injury-count"
-              type="text"
-              value={injuryCount}
-              onChange={(event) => setInjuryCount(event.target.value)}
-            />
-          </div>
-        </fieldset>
-
-        <fieldset
-          className="question"
-          aria-required="true"
-          aria-describedby={
-            errors.crossing_location
-              ? 'crossing-location-error'
-              : errors.crossing_location_other
-                ? 'crossing-location-other-error'
-                : undefined
-          }
-        >
-          <legend tabIndex={0}>
-            7. כיצד אתה מאתר את מעבר החצייה? <span>(חובה)</span>
-          </legend>
-          <p className="question-hint" id="crossing-location-hint">
-            אפשר לבחור יותר מתשובה אחת.
-          </p>
-          <div className="option-list">
-            {crossingLocationOptions.map((option, index) => (
-              <label className="option" key={option}>
-                <input
-                  ref={(element) => {
-                    crossingLocationOptionRefs.current[index] = element
-                  }}
-                  type="checkbox"
-                  name="crossing_location"
-                  value={option}
-                  checked={crossingLocationChoices.includes(option)}
-                  tabIndex={activeCrossingLocationOption === index ? 0 : -1}
-                  aria-invalid={Boolean(
-                    errors.crossing_location ||
-                      errors.crossing_location_other,
-                  )}
-                  aria-describedby={
-                    errors.crossing_location
-                      ? 'crossing-location-hint crossing-location-error'
-                      : errors.crossing_location_other
-                        ? 'crossing-location-hint crossing-location-other-error'
-                        : 'crossing-location-hint'
-                  }
-                  onFocus={() => setActiveCrossingLocationOption(index)}
-                  onKeyDown={(event) =>
-                    moveRovingFocus(
-                      event,
-                      crossingLocationOptionRefs.current,
-                      index,
-                      setActiveCrossingLocationOption,
-                    )
+                    errors.sidewalk_other ? 'sidewalk-other-error' : undefined
                   }
                   onChange={(event) => {
-                    const checked = event.currentTarget.checked
-                    setCrossingLocationChoices((current) =>
-                      checked
-                        ? [...current, option]
-                        : current.filter((choice) => choice !== option),
-                    )
-                    if (option === 'אחר') {
-                      setFocusCrossingLocationOther(checked)
-                      if (!checked) {
-                        setCrossingLocationOtherText('')
-                      }
+                    setSidewalkOtherText(event.target.value)
+                    setErrors((current) => ({ ...current, sidewalk_other: '' }))
+                  }}
+                />
+                {errors.sidewalk_other && (
+                  <p className="field-error" id="sidewalk-other-error">
+                    {errors.sidewalk_other}
+                  </p>
+                )}
+              </div>
+            )}
+            {errors.sidewalk_independently && (
+              <p className="field-error" id="sidewalk-error">
+                {errors.sidewalk_independently}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.crossing_independently ? 'crossing-error' : undefined
+            }
+          >
+            <legend tabIndex={0}>
+              3. האם אתה חוצה כביש באופן עצמאי במעבר חצייה? <span>(חובה)</span>
+            </legend>
+            <div className="option-list">
+              {crossingOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      crossingOptionRefs.current[index] = element
+                    }}
+                    type="radio"
+                    name="crossing_independently"
+                    value={option}
+                    checked={crossingChoice === option}
+                    tabIndex={activeCrossingOption === index ? 0 : -1}
+                    required
+                    aria-invalid={Boolean(errors.crossing_independently)}
+                    aria-describedby={
+                      errors.crossing_independently
+                        ? 'crossing-error'
+                        : undefined
                     }
+                    onFocus={() => setActiveCrossingOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        crossingOptionRefs.current,
+                        index,
+                        setActiveCrossingOption,
+                      )
+                    }
+                    onChange={() => {
+                      setCrossingChoice(option)
+                      if (option !== 'לעיתים כן ולעיתים לא') {
+                        setCrossingReason('')
+                      }
+                      setErrors((current) => ({
+                        ...current,
+                        crossing_independently: '',
+                      }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {errors.crossing_independently && (
+              <p className="field-error" id="crossing-error">
+                {errors.crossing_independently}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="question">
+            <legend tabIndex={0}>
+              4. אם ענית ״לעיתים כן ולעיתים לא״ בשאלה הקודמת, נשמח שתפרט מדוע
+              <span> (רשות)</span>
+            </legend>
+            <div className="other-field">
+              <label htmlFor="crossing-reason">פירוט</label>
+              <textarea
+                id="crossing-reason"
+                rows={4}
+                value={crossingReason}
+                onChange={(event) => setCrossingReason(event.target.value)}
+              />
+            </div>
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.injured_crossing ? 'injury-error' : undefined
+            }
+          >
+            <legend tabIndex={0} aria-describedby="injury-hint">
+              5. האם נפגעת בחציית כביש? <span>(חובה)</span>
+            </legend>
+            <p className="question-hint" id="injury-hint">
+              אפשר לבחור כמה תשובות.
+            </p>
+            <div className="option-list">
+              {injuryOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      injuryOptionRefs.current[index] = element
+                    }}
+                    type="checkbox"
+                    name="injured_crossing"
+                    value={option}
+                    checked={injuryChoices.includes(option)}
+                    tabIndex={activeInjuryOption === index ? 0 : -1}
+                    aria-invalid={Boolean(errors.injured_crossing)}
+                    aria-describedby={
+                      errors.injured_crossing
+                        ? 'injury-hint injury-error'
+                        : 'injury-hint'
+                    }
+                    onFocus={() => setActiveInjuryOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        injuryOptionRefs.current,
+                        index,
+                        setActiveInjuryOption,
+                      )
+                    }
+                    onChange={() => {
+                      toggleInjury(option)
+                      setErrors((current) => ({
+                        ...current,
+                        injured_crossing: '',
+                      }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {errors.injured_crossing && (
+              <p className="field-error" id="injury-error">
+                {errors.injured_crossing}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="question">
+            <legend tabIndex={0}>
+              6. אם נפגעת או היית קרוב לפגיעה, ציין כמה פעמים <span>(רשות)</span>
+            </legend>
+            <div className="other-field">
+              <label htmlFor="injury-count">כמה פעמים?</label>
+              <input
+                id="injury-count"
+                type="text"
+                value={injuryCount}
+                onChange={(event) => setInjuryCount(event.target.value)}
+              />
+            </div>
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.crossing_location
+                ? 'crossing-location-error'
+                : errors.crossing_location_other
+                  ? 'crossing-location-other-error'
+                  : undefined
+            }
+          >
+            <legend tabIndex={0}>
+              7. כיצד אתה מאתר את מעבר החצייה? <span>(חובה)</span>
+            </legend>
+            <p className="question-hint" id="crossing-location-hint">
+              אפשר לבחור יותר מתשובה אחת.
+            </p>
+            <div className="option-list">
+              {crossingLocationOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      crossingLocationOptionRefs.current[index] = element
+                    }}
+                    type="checkbox"
+                    name="crossing_location"
+                    value={option}
+                    checked={crossingLocationChoices.includes(option)}
+                    tabIndex={activeCrossingLocationOption === index ? 0 : -1}
+                    aria-invalid={Boolean(
+                      errors.crossing_location ||
+                        errors.crossing_location_other,
+                    )}
+                    aria-describedby={
+                      errors.crossing_location
+                        ? 'crossing-location-hint crossing-location-error'
+                        : errors.crossing_location_other
+                          ? 'crossing-location-hint crossing-location-other-error'
+                          : 'crossing-location-hint'
+                    }
+                    onFocus={() => setActiveCrossingLocationOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        crossingLocationOptionRefs.current,
+                        index,
+                        setActiveCrossingLocationOption,
+                      )
+                    }
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked
+                      setCrossingLocationChoices((current) =>
+                        checked
+                          ? [...current, option]
+                          : current.filter((choice) => choice !== option),
+                      )
+                      if (option === 'אחר') {
+                        setFocusCrossingLocationOther(checked)
+                        if (!checked) {
+                          setCrossingLocationOtherText('')
+                        }
+                      }
+                      setErrors((current) => ({
+                        ...current,
+                        crossing_location: '',
+                        crossing_location_other: '',
+                      }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {crossingLocationChoices.includes('אחר') && (
+              <div className="other-field">
+                <label htmlFor="crossing-location-other">
+                  נא לפרט את התשובה
+                </label>
+                <input
+                  ref={crossingLocationOtherTextRef}
+                  id="crossing-location-other"
+                  type="text"
+                  value={crossingLocationOtherText}
+                  required
+                  aria-invalid={Boolean(errors.crossing_location_other)}
+                  aria-describedby={
+                    errors.crossing_location_other
+                      ? 'crossing-location-other-error'
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setCrossingLocationOtherText(event.target.value)
                     setErrors((current) => ({
                       ...current,
-                      crossing_location: '',
                       crossing_location_other: '',
                     }))
                   }}
                 />
-                <span>{option}</span>
-              </label>
-            ))}
-          </div>
-          {crossingLocationChoices.includes('אחר') && (
+                {errors.crossing_location_other && (
+                  <p className="field-error" id="crossing-location-other-error">
+                    {errors.crossing_location_other}
+                  </p>
+                )}
+              </div>
+            )}
+            {errors.crossing_location && (
+              <p className="field-error" id="crossing-location-error">
+                {errors.crossing_location}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.fear_stages ? 'fear-stages-error' : 'fear-stages-hint'
+            }
+          >
+            <legend tabIndex={0} aria-describedby="fear-stages-hint">
+              8. מה השלב בחציית כביש שהכי מפחיד אותך? <span>(חובה)</span>
+            </legend>
+            <p className="question-hint" id="fear-stages-hint">
+              אפשר לבחור כמה תשובות.
+            </p>
+            <div className="option-list">
+              {fearStageOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      fearStageOptionRefs.current[index] = element
+                    }}
+                    type="checkbox"
+                    name="fear_stages"
+                    value={option}
+                    checked={fearStageChoices.includes(option)}
+                    tabIndex={activeFearStageOption === index ? 0 : -1}
+                    aria-invalid={Boolean(errors.fear_stages)}
+                    aria-describedby={
+                      errors.fear_stages
+                        ? 'fear-stages-hint fear-stages-error'
+                        : 'fear-stages-hint'
+                    }
+                    onFocus={() => setActiveFearStageOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        fearStageOptionRefs.current,
+                        index,
+                        setActiveFearStageOption,
+                      )
+                    }
+                    onChange={() => {
+                      setFearStageChoices((current) =>
+                        current.includes(option)
+                          ? current.filter((choice) => choice !== option)
+                          : [...current, option],
+                      )
+                      setErrors((current) => ({ ...current, fear_stages: '' }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {errors.fear_stages && (
+              <p className="field-error" id="fear-stages-error">
+                {errors.fear_stages}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="question">
+            <legend tabIndex={0}>
+              9. אנא פרט מה מפחיד אותך בשלבים שסימנת בשאלה הקודמת
+              <span> (רשות)</span>
+            </legend>
             <div className="other-field">
-              <label htmlFor="crossing-location-other">
-                נא לפרט את התשובה
-              </label>
+              <label htmlFor="fear-details">פירוט</label>
+              <textarea
+                id="fear-details"
+                rows={4}
+                value={fearDetails}
+                onChange={(event) => setFearDetails(event.target.value)}
+              />
+            </div>
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={
+              errors.crossing_support
+                ? 'crossing-support-error'
+                : errors.crossing_support_other
+                  ? 'crossing-support-other-error'
+                  : 'crossing-support-hint'
+            }
+          >
+            <legend tabIndex={0} aria-describedby="crossing-support-hint">
+              10. מה היה מאד יכול לסייע לך כדי שתרגיש בטוח לחצות כביש בעצמך, תוך
+              שימוש במקל נחייה, ברגל, או בשמיעה? <span>(חובה)</span>
+            </legend>
+            <p className="question-hint" id="crossing-support-hint">
+              אפשר לבחור כמה תשובות.
+            </p>
+            <div className="option-list">
+              {crossingSupportOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      crossingSupportOptionRefs.current[index] = element
+                    }}
+                    type="checkbox"
+                    name="crossing_support"
+                    value={option}
+                    checked={crossingSupportChoices.includes(option)}
+                    tabIndex={activeCrossingSupportOption === index ? 0 : -1}
+                    aria-invalid={Boolean(
+                      errors.crossing_support || errors.crossing_support_other,
+                    )}
+                    aria-describedby={
+                      errors.crossing_support
+                        ? 'crossing-support-hint crossing-support-error'
+                        : errors.crossing_support_other
+                          ? 'crossing-support-hint crossing-support-other-error'
+                          : 'crossing-support-hint'
+                    }
+                    onFocus={() => setActiveCrossingSupportOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        crossingSupportOptionRefs.current,
+                        index,
+                        setActiveCrossingSupportOption,
+                      )
+                    }
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked
+                      setCrossingSupportChoices((current) =>
+                        checked
+                          ? [...current, option]
+                          : current.filter((choice) => choice !== option),
+                      )
+                      if (option === 'אחר') {
+                        setFocusCrossingSupportOther(checked)
+                        if (!checked) {
+                          setCrossingSupportOtherText('')
+                        }
+                      }
+                      setErrors((current) => ({
+                        ...current,
+                        crossing_support: '',
+                        crossing_support_other: '',
+                      }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {crossingSupportChoices.includes('אחר') && (
+              <div className="other-field">
+                <label htmlFor="crossing-support-other">נא לפרט את התשובה</label>
+                <input
+                  ref={crossingSupportOtherTextRef}
+                  id="crossing-support-other"
+                  type="text"
+                  value={crossingSupportOtherText}
+                  required
+                  aria-invalid={Boolean(errors.crossing_support_other)}
+                  aria-describedby={
+                    errors.crossing_support_other
+                      ? 'crossing-support-other-error'
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setCrossingSupportOtherText(event.target.value)
+                    setErrors((current) => ({
+                      ...current,
+                      crossing_support_other: '',
+                    }))
+                  }}
+                />
+                {errors.crossing_support_other && (
+                  <p className="field-error" id="crossing-support-other-error">
+                    {errors.crossing_support_other}
+                  </p>
+                )}
+              </div>
+            )}
+            {errors.crossing_support && (
+              <p className="field-error" id="crossing-support-error">
+                {errors.crossing_support}
+              </p>
+            )}
+          </fieldset>
+        </div>
+
+        <div hidden={currentPage !== 2}>
+          <h2 ref={pageHeadingRef} tabIndex={0}>
+            פרטים על עצמך
+          </h2>
+          <fieldset
+            className="question"
+            aria-required="true"
+            aria-describedby={errors.gender ? 'gender-error' : undefined}
+          >
+            <legend tabIndex={0}>
+              11. מין <span>(חובה)</span>
+            </legend>
+            <div className="option-list">
+              {genderOptions.map((option, index) => (
+                <label className="option" key={option}>
+                  <input
+                    ref={(element) => {
+                      genderOptionRefs.current[index] = element
+                    }}
+                    type="radio"
+                    name="gender"
+                    value={option}
+                    checked={genderChoice === option}
+                    tabIndex={activeGenderOption === index ? 0 : -1}
+                    aria-invalid={Boolean(errors.gender)}
+                    aria-describedby={errors.gender ? 'gender-error' : undefined}
+                    onFocus={() => setActiveGenderOption(index)}
+                    onKeyDown={(event) =>
+                      moveRovingFocus(
+                        event,
+                        genderOptionRefs.current,
+                        index,
+                        setActiveGenderOption,
+                      )
+                    }
+                    onChange={() => {
+                      setGenderChoice(option)
+                      setErrors((current) => ({ ...current, gender: '' }))
+                    }}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+            {errors.gender && (
+              <p className="field-error" id="gender-error">
+                {errors.gender}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset
+            className="question"
+            aria-describedby={errors.birth_year ? 'birth-year-error' : undefined}
+          >
+            <legend tabIndex={0}>
+              12. שנת לידה <span>(חובה)</span>
+            </legend>
+            <div className="other-field">
+              <label htmlFor="birth-year">שנת לידה</label>
               <input
-                ref={crossingLocationOtherTextRef}
-                id="crossing-location-other"
+                id="birth-year"
                 type="text"
-                value={crossingLocationOtherText}
+                inputMode="numeric"
+                autoComplete="bday-year"
+                value={birthYear}
                 required
-                aria-invalid={Boolean(errors.crossing_location_other)}
+                aria-invalid={Boolean(errors.birth_year)}
                 aria-describedby={
-                  errors.crossing_location_other
-                    ? 'crossing-location-other-error'
-                    : undefined
+                  errors.birth_year ? 'birth-year-error' : undefined
                 }
                 onChange={(event) => {
-                  setCrossingLocationOtherText(event.target.value)
-                  setErrors((current) => ({
-                    ...current,
-                    crossing_location_other: '',
-                  }))
+                  setBirthYear(event.target.value)
+                  setErrors((current) => ({ ...current, birth_year: '' }))
                 }}
               />
-              {errors.crossing_location_other && (
-                <p className="field-error" id="crossing-location-other-error">
-                  {errors.crossing_location_other}
-                </p>
-              )}
             </div>
-          )}
-          {errors.crossing_location && (
-            <p className="field-error" id="crossing-location-error">
-              {errors.crossing_location}
-            </p>
-          )}
-        </fieldset>
+            {errors.birth_year && (
+              <p className="field-error" id="birth-year-error">
+                {errors.birth_year}
+              </p>
+            )}
+          </fieldset>
+        </div>
 
-        <button className="primary-button" type="submit" disabled={submitting}>
-          {submitting ? 'שולח תשובות…' : 'שליחת השאלון'}
-        </button>
+        {currentPage === 1 ? (
+          <button
+            className="primary-button"
+            type="button"
+            onClick={handleNextPage}
+          >
+            מעבר לעמוד הבא
+          </button>
+        ) : (
+          <div className="pagination">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => setCurrentPage(1)}
+            >
+              חזרה לעמוד הקודם
+            </button>
+            <button className="primary-button" type="submit" disabled={submitting}>
+              {submitting ? 'שולח תשובות…' : 'שליחת השאלון'}
+            </button>
+          </div>
+        )}
       </form>
     </section>
   )
@@ -883,6 +1308,22 @@ function Admin({
               crossing_location: [filterAnswer],
             })
           : query.not('answers->>crossing_location', 'is', null)
+      } else if (filterQuestion === 'fear_stages') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              fear_stages: [filterAnswer],
+            })
+          : query.not('answers->>fear_stages', 'is', null)
+      } else if (filterQuestion === 'crossing_support') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              crossing_support: [filterAnswer],
+            })
+          : query.not('answers->>crossing_support', 'is', null)
+      } else if (filterQuestion === 'gender') {
+        query = filterAnswer
+          ? query.eq('answers->>gender', filterAnswer)
+          : query.not('answers->>gender', 'is', null)
       }
 
       const { data, error, count } = await query.range(
@@ -957,6 +1398,17 @@ function Admin({
         choice === 'אחר' && otherText
           ? `אחר: ${otherText}`
           : choice,
+      )
+      .join('; ')
+  }
+
+  function formatCrossingSupportAnswer(answers: Answers | undefined) {
+    const choices = answers?.crossing_support
+    if (!choices?.length) return '—'
+    const otherText = answers?.crossing_support_other
+    return choices
+      .map((choice) =>
+        choice === 'אחר' && otherText ? `אחר: ${otherText}` : choice,
       )
       .join('; ')
   }
@@ -1053,6 +1505,20 @@ function Admin({
                 <option value="crossing_location_other">
                   שאלה 7: פירוט תשובת ״אחר״
                 </option>
+                <option value="fear_stages">
+                  שאלה 8: מה השלב בחציית כביש שהכי מפחיד אותך?
+                </option>
+                <option value="fear_details">
+                  שאלה 9: פירוט מה מפחיד בשלבים שסומנו
+                </option>
+                <option value="crossing_support">
+                  שאלה 10: מה יכול לסייע להרגיש בטוח בחצייה?
+                </option>
+                <option value="crossing_support_other">
+                  שאלה 10: פירוט תשובת ״אחר״
+                </option>
+                <option value="gender">שאלה 11: מין</option>
+                <option value="birth_year">שאלה 12: שנת לידה</option>
               </select>
             </div>
             {isTextAnswerFilter ? (
@@ -1104,6 +1570,24 @@ function Admin({
                         {option}
                       </option>
                     ))
+                  ) : filterQuestion === 'fear_stages' ? (
+                    fearStageOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))
+                  ) : filterQuestion === 'crossing_support' ? (
+                    crossingSupportOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))
+                  ) : filterQuestion === 'gender' ? (
+                    genderOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))
                   ) : (
                     injuryOptions.map((option) => (
                       <option key={option} value={option}>
@@ -1143,6 +1627,11 @@ function Admin({
                     <th scope="col">5. האם נפגע בחציית כביש?</th>
                     <th scope="col">6. מספר הפגיעות או מקרי כמעט פגיעה</th>
                     <th scope="col">7. כיצד מאתר את מעבר החצייה?</th>
+                    <th scope="col">8. השלב המפחיד בחציית כביש</th>
+                    <th scope="col">9. פירוט מה מפחיד</th>
+                    <th scope="col">10. מה יכול לסייע בחצייה?</th>
+                    <th scope="col">11. מין</th>
+                    <th scope="col">12. שנת לידה</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1172,6 +1661,11 @@ function Admin({
                       </td>
                       <td>{row.answers?.injury_count || '—'}</td>
                       <td>{formatCrossingLocationAnswer(row.answers)}</td>
+                      <td>{row.answers?.fear_stages?.join('; ') || '—'}</td>
+                      <td>{row.answers?.fear_details || '—'}</td>
+                      <td>{formatCrossingSupportAnswer(row.answers)}</td>
+                      <td>{row.answers?.gender || '—'}</td>
+                      <td>{row.answers?.birth_year || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
