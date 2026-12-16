@@ -13,6 +13,19 @@ const crossingOptions = [
   'אף פעם לא',
   'לעיתים כן ולעיתים לא',
 ] as const
+const sidewalkOptions: { value: SidewalkChoice; label: string }[] = [
+  { value: 'yes', label: 'כן' },
+  { value: 'no', label: 'לא' },
+  { value: 'other', label: 'אחר' },
+]
+const crossingLocationOptions = [
+  'איני מצליח לאתר את מעבר החצייה בעצמי',
+  'לעיתים אני מצליח לאתר ולעיתים איני מצליח',
+  'אני מזהה את הנמכת המדרכה',
+  'אני מזהה במקל או ברגל סימן מישושי שמוביל למעבר החצייה',
+  'אני שומע את הרמזור המתקתק, אם ישנו',
+  'אחר',
+] as const
 
 const safetyOptions: { value: SafetyChoice; label: string }[] = [
   { value: 'yes', label: 'כן' },
@@ -21,18 +34,34 @@ const safetyOptions: { value: SafetyChoice; label: string }[] = [
 ]
 
 type SafetyChoice = 'yes' | 'no' | 'other'
+type SidewalkChoice = 'yes' | 'no' | 'other'
 type CrossingChoice = (typeof crossingOptions)[number]
 type QuestionFilter =
   | 'all'
   | 'feeling_safe'
+  | 'sidewalk_independently'
+  | 'sidewalk_other'
   | 'crossing_independently'
   | 'crossing_reason'
   | 'injured_crossing'
+  | 'injury_count'
+  | 'crossing_location'
+  | 'crossing_location_other'
+const textAnswerFilterPaths: Partial<Record<QuestionFilter, string>> = {
+  sidewalk_other: 'answers->sidewalk_independently->>text',
+  crossing_reason: 'answers->>crossing_reason',
+  injury_count: 'answers->>injury_count',
+  crossing_location_other: 'answers->>crossing_location_other',
+}
 type Answers = {
   feeling_safe: { choice: SafetyChoice; text?: string }
+  sidewalk_independently?: { choice: SidewalkChoice; text?: string }
   crossing_independently?: CrossingChoice
   crossing_reason?: string
   injured_crossing: string[]
+  injury_count?: string
+  crossing_location?: string[]
+  crossing_location_other?: string
 }
 type ResponseRow = {
   id: string
@@ -128,25 +157,55 @@ function Survey({
 }) {
   const [safetyChoice, setSafetyChoice] = useState<SafetyChoice | ''>('')
   const [otherText, setOtherText] = useState('')
+  const [sidewalkChoice, setSidewalkChoice] = useState<SidewalkChoice | ''>('')
+  const [sidewalkOtherText, setSidewalkOtherText] = useState('')
   const [crossingChoice, setCrossingChoice] = useState<CrossingChoice | ''>('')
   const [crossingReason, setCrossingReason] = useState('')
   const [injuryChoices, setInjuryChoices] = useState<string[]>([])
+  const [injuryCount, setInjuryCount] = useState('')
+  const [crossingLocationChoices, setCrossingLocationChoices] = useState<string[]>([])
+  const [crossingLocationOtherText, setCrossingLocationOtherText] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [activeSafetyOption, setActiveSafetyOption] = useState(0)
+  const [activeSidewalkOption, setActiveSidewalkOption] = useState(0)
   const [activeCrossingOption, setActiveCrossingOption] = useState(0)
   const [activeInjuryOption, setActiveInjuryOption] = useState(0)
+  const [activeCrossingLocationOption, setActiveCrossingLocationOption] =
+    useState(0)
+  const [focusCrossingLocationOther, setFocusCrossingLocationOther] =
+    useState(false)
   const safetyOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const sidewalkOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const crossingOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const injuryOptionRefs = useRef<Array<HTMLInputElement | null>>([])
+  const crossingLocationOptionRefs = useRef<Array<HTMLInputElement | null>>([])
   const otherTextRef = useRef<HTMLInputElement>(null)
+  const sidewalkOtherTextRef = useRef<HTMLInputElement>(null)
+  const crossingLocationOtherTextRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (safetyChoice === 'other') {
       otherTextRef.current?.focus()
     }
   }, [safetyChoice])
+
+  useEffect(() => {
+    if (sidewalkChoice === 'other') {
+      sidewalkOtherTextRef.current?.focus()
+    }
+  }, [sidewalkChoice])
+
+  useEffect(() => {
+    if (
+      focusCrossingLocationOther &&
+      crossingLocationChoices.includes('אחר')
+    ) {
+      crossingLocationOtherTextRef.current?.focus()
+      setFocusCrossingLocationOther(false)
+    }
+  }, [crossingLocationChoices, focusCrossingLocationOther])
 
   function toggleInjury(value: string) {
     setInjuryChoices((current) =>
@@ -166,11 +225,25 @@ function Survey({
     } else if (safetyChoice === 'other' && !otherText.trim()) {
       nextErrors.other_text = 'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
     }
+    if (!sidewalkChoice) {
+      nextErrors.sidewalk_independently = 'יש לבחור תשובה לשאלה זו.'
+    } else if (sidewalkChoice === 'other' && !sidewalkOtherText.trim()) {
+      nextErrors.sidewalk_other = 'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
+    }
     if (!crossingChoice) {
       nextErrors.crossing_independently = 'יש לבחור תשובה לשאלה זו.'
     }
     if (injuryChoices.length === 0) {
       nextErrors.injured_crossing = 'יש לבחור לפחות תשובה אחת.'
+    }
+    if (crossingLocationChoices.length === 0) {
+      nextErrors.crossing_location = 'יש לבחור לפחות תשובה אחת.'
+    } else if (
+      crossingLocationChoices.includes('אחר') &&
+      !crossingLocationOtherText.trim()
+    ) {
+      nextErrors.crossing_location_other =
+        'יש לפרט את התשובה שבחרת באפשרות ״אחר״.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -179,10 +252,20 @@ function Survey({
         safetyOptionRefs.current[activeSafetyOption]?.focus()
       } else if (nextErrors.other_text) {
         otherTextRef.current?.focus()
+      } else if (nextErrors.sidewalk_independently) {
+        sidewalkOptionRefs.current[activeSidewalkOption]?.focus()
+      } else if (nextErrors.sidewalk_other) {
+        sidewalkOtherTextRef.current?.focus()
       } else if (nextErrors.crossing_independently) {
         crossingOptionRefs.current[activeCrossingOption]?.focus()
-      } else {
+      } else if (nextErrors.injured_crossing) {
         injuryOptionRefs.current[activeInjuryOption]?.focus()
+      } else if (nextErrors.crossing_location) {
+        crossingLocationOptionRefs.current[
+          activeCrossingLocationOption
+        ]?.focus()
+      } else if (nextErrors.crossing_location_other) {
+        crossingLocationOtherTextRef.current?.focus()
       }
       return
     }
@@ -197,11 +280,21 @@ function Survey({
         safetyChoice === 'other'
           ? { choice: 'other', text: otherText.trim() }
           : { choice: safetyChoice as Exclude<SafetyChoice, 'other'> },
+      sidewalk_independently:
+        sidewalkChoice === 'other'
+          ? { choice: 'other', text: sidewalkOtherText.trim() }
+          : { choice: sidewalkChoice as Exclude<SidewalkChoice, 'other'> },
       crossing_independently: crossingChoice as CrossingChoice,
       ...(crossingChoice === 'לעיתים כן ולעיתים לא' && crossingReason.trim()
         ? { crossing_reason: crossingReason.trim() }
         : {}),
       injured_crossing: injuryChoices,
+      ...(injuryCount.trim() ? { injury_count: injuryCount.trim() } : {}),
+      crossing_location: crossingLocationChoices,
+      ...(crossingLocationChoices.includes('אחר') &&
+      crossingLocationOtherText.trim()
+        ? { crossing_location_other: crossingLocationOtherText.trim() }
+        : {}),
     }
 
     setSubmitting(true)
@@ -215,9 +308,14 @@ function Survey({
 
     setSafetyChoice('')
     setOtherText('')
+    setSidewalkChoice('')
+    setSidewalkOtherText('')
     setCrossingChoice('')
     setCrossingReason('')
     setInjuryChoices([])
+    setInjuryCount('')
+    setCrossingLocationChoices([])
+    setCrossingLocationOtherText('')
     setErrors({})
     setNotice('התשובות נשלחו בהצלחה. תודה שהשתתפת!')
   }
@@ -323,11 +421,105 @@ function Survey({
           className="question"
           aria-required="true"
           aria-describedby={
+            errors.sidewalk_independently
+              ? 'sidewalk-error'
+              : errors.sidewalk_other
+                ? 'sidewalk-other-error'
+                : undefined
+          }
+        >
+          <legend tabIndex={0}>
+            2. האם אתה הולך על מדרכה לצד כביש באופן עצמאי? <span>(חובה)</span>
+          </legend>
+          <div className="option-list">
+            {sidewalkOptions.map((option, index) => (
+              <label className="option" key={option.value}>
+                <input
+                  ref={(element) => {
+                    sidewalkOptionRefs.current[index] = element
+                  }}
+                  type="radio"
+                  name="sidewalk_independently"
+                  value={option.value}
+                  checked={sidewalkChoice === option.value}
+                  tabIndex={activeSidewalkOption === index ? 0 : -1}
+                  required
+                  aria-invalid={Boolean(
+                    errors.sidewalk_independently || errors.sidewalk_other,
+                  )}
+                  aria-describedby={
+                    errors.sidewalk_independently
+                      ? 'sidewalk-error'
+                      : errors.sidewalk_other
+                        ? 'sidewalk-other-error'
+                        : undefined
+                  }
+                  onFocus={() => setActiveSidewalkOption(index)}
+                  onKeyDown={(event) =>
+                    moveRovingFocus(
+                      event,
+                      sidewalkOptionRefs.current,
+                      index,
+                      setActiveSidewalkOption,
+                    )
+                  }
+                  onChange={() => {
+                    setSidewalkChoice(option.value)
+                    if (option.value !== 'other') {
+                      setSidewalkOtherText('')
+                    }
+                    setErrors((current) => ({
+                      ...current,
+                      sidewalk_independently: '',
+                      sidewalk_other: '',
+                    }))
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+          {sidewalkChoice === 'other' && (
+            <div className="other-field">
+              <label htmlFor="sidewalk-other-text">נא לפרט את התשובה</label>
+              <input
+                ref={sidewalkOtherTextRef}
+                id="sidewalk-other-text"
+                type="text"
+                value={sidewalkOtherText}
+                required
+                aria-invalid={Boolean(errors.sidewalk_other)}
+                aria-describedby={
+                  errors.sidewalk_other ? 'sidewalk-other-error' : undefined
+                }
+                onChange={(event) => {
+                  setSidewalkOtherText(event.target.value)
+                  setErrors((current) => ({ ...current, sidewalk_other: '' }))
+                }}
+              />
+              {errors.sidewalk_other && (
+                <p className="field-error" id="sidewalk-other-error">
+                  {errors.sidewalk_other}
+                </p>
+              )}
+            </div>
+          )}
+          {errors.sidewalk_independently && (
+            <p className="field-error" id="sidewalk-error">
+              {errors.sidewalk_independently}
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset
+          className="question"
+          aria-required="true"
+          aria-describedby={
             errors.crossing_independently ? 'crossing-error' : undefined
           }
         >
           <legend tabIndex={0}>
-            2. האם אתה חוצה כביש באופן עצמאי במעבר חצייה? <span>(חובה)</span>
+            3. האם אתה חוצה כביש באופן עצמאי במעבר חצייה? <span>(חובה)</span>
           </legend>
           <div className="option-list">
             {crossingOptions.map((option, index) => (
@@ -381,7 +573,7 @@ function Survey({
 
         <fieldset className="question">
           <legend tabIndex={0}>
-            3. אם ענית ״לעיתים כן ולעיתים לא״ בשאלה הקודמת, נשמח שתפרט מדוע
+            4. אם ענית ״לעיתים כן ולעיתים לא״ בשאלה הקודמת, נשמח שתפרט מדוע
             <span> (רשות)</span>
           </legend>
           <div className="other-field">
@@ -403,7 +595,7 @@ function Survey({
           }
         >
           <legend tabIndex={0} aria-describedby="injury-hint">
-            4. האם נפגעת בחציית כביש? <span>(חובה)</span>
+            5. האם נפגעת בחציית כביש? <span>(חובה)</span>
           </legend>
           <p className="question-hint" id="injury-hint">
             אפשר לבחור כמה תשובות.
@@ -450,6 +642,133 @@ function Survey({
           {errors.injured_crossing && (
             <p className="field-error" id="injury-error">
               {errors.injured_crossing}
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="question">
+          <legend tabIndex={0}>
+            6. אם נפגעת או היית קרוב לפגיעה, ציין כמה פעמים <span>(רשות)</span>
+          </legend>
+          <div className="other-field">
+            <label htmlFor="injury-count">כמה פעמים?</label>
+            <input
+              id="injury-count"
+              type="text"
+              value={injuryCount}
+              onChange={(event) => setInjuryCount(event.target.value)}
+            />
+          </div>
+        </fieldset>
+
+        <fieldset
+          className="question"
+          aria-required="true"
+          aria-describedby={
+            errors.crossing_location
+              ? 'crossing-location-error'
+              : errors.crossing_location_other
+                ? 'crossing-location-other-error'
+                : undefined
+          }
+        >
+          <legend tabIndex={0}>
+            7. כיצד אתה מאתר את מעבר החצייה? <span>(חובה)</span>
+          </legend>
+          <p className="question-hint" id="crossing-location-hint">
+            אפשר לבחור יותר מתשובה אחת.
+          </p>
+          <div className="option-list">
+            {crossingLocationOptions.map((option, index) => (
+              <label className="option" key={option}>
+                <input
+                  ref={(element) => {
+                    crossingLocationOptionRefs.current[index] = element
+                  }}
+                  type="checkbox"
+                  name="crossing_location"
+                  value={option}
+                  checked={crossingLocationChoices.includes(option)}
+                  tabIndex={activeCrossingLocationOption === index ? 0 : -1}
+                  aria-invalid={Boolean(
+                    errors.crossing_location ||
+                      errors.crossing_location_other,
+                  )}
+                  aria-describedby={
+                    errors.crossing_location
+                      ? 'crossing-location-hint crossing-location-error'
+                      : errors.crossing_location_other
+                        ? 'crossing-location-hint crossing-location-other-error'
+                        : 'crossing-location-hint'
+                  }
+                  onFocus={() => setActiveCrossingLocationOption(index)}
+                  onKeyDown={(event) =>
+                    moveRovingFocus(
+                      event,
+                      crossingLocationOptionRefs.current,
+                      index,
+                      setActiveCrossingLocationOption,
+                    )
+                  }
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked
+                    setCrossingLocationChoices((current) =>
+                      checked
+                        ? [...current, option]
+                        : current.filter((choice) => choice !== option),
+                    )
+                    if (option === 'אחר') {
+                      setFocusCrossingLocationOther(checked)
+                      if (!checked) {
+                        setCrossingLocationOtherText('')
+                      }
+                    }
+                    setErrors((current) => ({
+                      ...current,
+                      crossing_location: '',
+                      crossing_location_other: '',
+                    }))
+                  }}
+                />
+                <span>{option}</span>
+              </label>
+            ))}
+          </div>
+          {crossingLocationChoices.includes('אחר') && (
+            <div className="other-field">
+              <label htmlFor="crossing-location-other">
+                נא לפרט את התשובה
+              </label>
+              <input
+                ref={crossingLocationOtherTextRef}
+                id="crossing-location-other"
+                type="text"
+                value={crossingLocationOtherText}
+                required
+                aria-invalid={Boolean(errors.crossing_location_other)}
+                aria-describedby={
+                  errors.crossing_location_other
+                    ? 'crossing-location-other-error'
+                    : undefined
+                }
+                onChange={(event) => {
+                  setCrossingLocationOtherText(event.target.value)
+                  setErrors((current) => ({
+                    ...current,
+                    crossing_location_other: '',
+                  }))
+                }}
+              />
+              {errors.crossing_location_other && (
+                <p className="field-error" id="crossing-location-other-error">
+                  {errors.crossing_location_other}
+                </p>
+              )}
+            </div>
+          )}
+          {errors.crossing_location && (
+            <p className="field-error" id="crossing-location-error">
+              {errors.crossing_location}
             </p>
           )}
         </fieldset>
@@ -531,22 +850,39 @@ function Admin({
         .select('id, submitted_at, answers', { count: 'exact' })
         .order('submitted_at', { ascending: false })
 
-      if (filterQuestion === 'feeling_safe' && filterAnswer) {
+      const textAnswerPath = textAnswerFilterPaths[filterQuestion]
+      if (textAnswerPath) {
+        query = filterAnswer
+          ? query.ilike(textAnswerPath, `%${filterAnswer}%`)
+          : query.not(textAnswerPath, 'is', null)
+      } else if (filterQuestion === 'feeling_safe' && filterAnswer) {
         query = query.contains('answers', {
           feeling_safe: { choice: filterAnswer },
         })
-      } else if (filterQuestion === 'crossing_independently' && filterAnswer) {
-        query = query.contains('answers', {
-          crossing_independently: filterAnswer,
-        })
-      } else if (filterQuestion === 'crossing_reason') {
+      } else if (filterQuestion === 'sidewalk_independently') {
         query = filterAnswer
-          ? query.ilike('answers->>crossing_reason', `%${filterAnswer}%`)
-          : query.not('answers->>crossing_reason', 'is', null)
-      } else if (filterQuestion === 'injured_crossing' && filterAnswer) {
-        query = query.contains('answers', {
-          injured_crossing: [filterAnswer],
-        })
+          ? query.contains('answers', {
+              sidewalk_independently: { choice: filterAnswer },
+            })
+          : query.not('answers->>sidewalk_independently', 'is', null)
+      } else if (filterQuestion === 'crossing_independently') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              crossing_independently: filterAnswer,
+            })
+          : query.not('answers->>crossing_independently', 'is', null)
+      } else if (filterQuestion === 'injured_crossing') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              injured_crossing: [filterAnswer],
+            })
+          : query.not('answers->>injured_crossing', 'is', null)
+      } else if (filterQuestion === 'crossing_location') {
+        query = filterAnswer
+          ? query.contains('answers', {
+              crossing_location: [filterAnswer],
+            })
+          : query.not('answers->>crossing_location', 'is', null)
       }
 
       const { data, error, count } = await query.range(
@@ -602,6 +938,30 @@ function Admin({
     if (answer.choice === 'no') return 'לא'
     return `אחר: ${answer.text ?? ''}`
   }
+
+  function formatSidewalkAnswer(
+    answer: Answers['sidewalk_independently'] | undefined,
+  ) {
+    if (!answer) return '—'
+    if (answer.choice === 'yes') return 'כן'
+    if (answer.choice === 'no') return 'לא'
+    return `אחר: ${answer.text ?? ''}`
+  }
+
+  function formatCrossingLocationAnswer(answers: Answers | undefined) {
+    const choices = answers?.crossing_location
+    if (!choices?.length) return '—'
+    const otherText = answers?.crossing_location_other
+    return choices
+      .map((choice) =>
+        choice === 'אחר' && otherText
+          ? `אחר: ${otherText}`
+          : choice,
+      )
+      .join('; ')
+  }
+
+  const isTextAnswerFilter = Boolean(textAnswerFilterPaths[filterQuestion])
 
   return (
     <section className="content-card admin-card" aria-labelledby="admin-title">
@@ -669,18 +1029,33 @@ function Admin({
                 <option value="feeling_safe">
                   שאלה 1: האם אתה מרגיש בטוח לחצות כביש לבד?
                 </option>
+                <option value="sidewalk_independently">
+                  שאלה 2: האם אתה הולך על מדרכה לצד כביש באופן עצמאי?
+                </option>
+                <option value="sidewalk_other">
+                  שאלה 2: פירוט תשובת ״אחר״
+                </option>
                 <option value="crossing_independently">
-                  שאלה 2: האם אתה חוצה כביש באופן עצמאי במעבר חצייה?
+                  שאלה 3: האם אתה חוצה כביש באופן עצמאי במעבר חצייה?
                 </option>
                 <option value="crossing_reason">
-                  שאלה 3: פירוט הסיבה לחצייה לא קבועה
+                  שאלה 4: פירוט הסיבה לחצייה לא קבועה
                 </option>
                 <option value="injured_crossing">
-                  שאלה 4: האם נפגעת בחציית כביש?
+                  שאלה 5: האם נפגעת בחציית כביש?
+                </option>
+                <option value="injury_count">
+                  שאלה 6: מספר הפגיעות או מקרי כמעט פגיעה
+                </option>
+                <option value="crossing_location">
+                  שאלה 7: כיצד אתה מאתר את מעבר החצייה?
+                </option>
+                <option value="crossing_location_other">
+                  שאלה 7: פירוט תשובת ״אחר״
                 </option>
               </select>
             </div>
-            {filterQuestion === 'crossing_reason' ? (
+            {isTextAnswerFilter ? (
               <div className="form-field">
                 <label htmlFor="filter-answer">טקסט לחיפוש</label>
                 <input
@@ -711,8 +1086,20 @@ function Admin({
                       <option value="no">לא</option>
                       <option value="other">אחר</option>
                     </>
+                  ) : filterQuestion === 'sidewalk_independently' ? (
+                    <>
+                      <option value="yes">כן</option>
+                      <option value="no">לא</option>
+                      <option value="other">אחר</option>
+                    </>
                   ) : filterQuestion === 'crossing_independently' ? (
                     crossingOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))
+                  ) : filterQuestion === 'crossing_location' ? (
+                    crossingLocationOptions.map((option) => (
                       <option key={option} value={option}>
                         {option}
                       </option>
@@ -750,9 +1137,12 @@ function Admin({
                     <th scope="col">מספר תשובה</th>
                     <th scope="col">מועד שליחה</th>
                     <th scope="col">1. האם מרגיש בטוח לחצות לבד?</th>
-                    <th scope="col">2. חוצה עצמאית במעבר חצייה?</th>
-                    <th scope="col">3. פירוט הסיבה לחצייה לא קבועה</th>
-                    <th scope="col">4. האם נפגע בחציית כביש?</th>
+                    <th scope="col">2. הולך עצמאית על מדרכה לצד כביש?</th>
+                    <th scope="col">3. חוצה עצמאית במעבר חצייה?</th>
+                    <th scope="col">4. פירוט הסיבה לחצייה לא קבועה</th>
+                    <th scope="col">5. האם נפגע בחציית כביש?</th>
+                    <th scope="col">6. מספר הפגיעות או מקרי כמעט פגיעה</th>
+                    <th scope="col">7. כיצד מאתר את מעבר החצייה?</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -770,11 +1160,18 @@ function Admin({
                         </time>
                       </td>
                       <td>{formatSafetyAnswer(row.answers?.feeling_safe)}</td>
+                      <td>
+                        {formatSidewalkAnswer(
+                          row.answers?.sidewalk_independently,
+                        )}
+                      </td>
                       <td>{row.answers?.crossing_independently ?? '—'}</td>
                       <td>{row.answers?.crossing_reason || '—'}</td>
                       <td>
                         {row.answers?.injured_crossing?.join('; ') || '—'}
                       </td>
+                      <td>{row.answers?.injury_count || '—'}</td>
+                      <td>{formatCrossingLocationAnswer(row.answers)}</td>
                     </tr>
                   ))}
                 </tbody>
