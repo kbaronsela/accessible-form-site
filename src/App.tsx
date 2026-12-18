@@ -841,10 +841,10 @@ function Survey({
               <span> (רשות)</span>
             </legend>
             <div className="other-field">
-              <label htmlFor="crossing-reason">פירוט</label>
               <textarea
                 id="crossing-reason"
                 rows={4}
+                aria-label="פירוט"
                 value={crossingReason}
                 onChange={(event) => setCrossingReason(event.target.value)}
               />
@@ -915,10 +915,10 @@ function Survey({
               6. אם נפגעת או היית קרוב לפגיעה, ציין כמה פעמים <span>(רשות)</span>
             </legend>
             <div className="other-field">
-              <label htmlFor="injury-count">כמה פעמים?</label>
               <input
                 id="injury-count"
                 type="text"
+                aria-label="כמה פעמים?"
                 value={injuryCount}
                 onChange={(event) => setInjuryCount(event.target.value)}
               />
@@ -1103,10 +1103,10 @@ function Survey({
               <span> (רשות)</span>
             </legend>
             <div className="other-field">
-              <label htmlFor="fear-details">פירוט</label>
               <textarea
                 id="fear-details"
                 rows={4}
+                aria-label="פירוט"
                 value={fearDetails}
                 onChange={(event) => setFearDetails(event.target.value)}
               />
@@ -1281,12 +1281,12 @@ function Survey({
               12. שנת לידה <span>(חובה)</span>
             </legend>
             <div className="other-field">
-              <label htmlFor="birth-year">שנת לידה</label>
               <input
                 id="birth-year"
                 type="text"
                 inputMode="numeric"
                 autoComplete="bday-year"
+                aria-label="שנת לידה"
                 value={birthYear}
                 required
                 aria-invalid={Boolean(errors.birth_year)}
@@ -1530,12 +1530,10 @@ function Survey({
               לשמך הפרטי ומספר הטלפון <span>(רשות)</span>
             </legend>
             <div className="other-field">
-              <label htmlFor="focus-group-contact">
-                שם פרטי ומספר טלפון
-              </label>
               <textarea
                 id="focus-group-contact"
                 rows={2}
+                aria-label="שם פרטי ומספר טלפון"
                 value={focusGroupContact}
                 onChange={(event) => setFocusGroupContact(event.target.value)}
               />
