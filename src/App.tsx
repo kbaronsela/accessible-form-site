@@ -1529,9 +1529,6 @@ function Survey({
               15. יתכן ונקיים שיחת מיקוד עם חלק ממשיבי השאלון, לצורך כך נודה
               לשמך הפרטי ומספר הטלפון <span>(רשות)</span>
             </legend>
-            <p className="question-hint" id="focus-contact-hint">
-              מסירת פרטי הקשר רשותית ונועדה ליצירת קשר לצורך שיחת מיקוד.
-            </p>
             <div className="other-field">
               <label htmlFor="focus-group-contact">
                 שם פרטי ומספר טלפון
@@ -1539,7 +1536,6 @@ function Survey({
               <textarea
                 id="focus-group-contact"
                 rows={2}
-                aria-describedby="focus-contact-hint"
                 value={focusGroupContact}
                 onChange={(event) => setFocusGroupContact(event.target.value)}
               />
