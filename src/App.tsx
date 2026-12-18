@@ -238,12 +238,6 @@ function App() {
           <Admin headingRef={headingRef} />
         )}
       </main>
-      <footer className="site-footer">
-        <p>
-          מסירת שם ומספר טלפון בשאלה 15 היא רשות ונועדה ליצירת קשר לצורך שיחת
-          מיקוד.
-        </p>
-      </footer>
     </>
   )
 }
@@ -283,7 +277,6 @@ function Survey({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [currentPage, setCurrentPage] = useState<1 | 2>(1)
   const [activeSafetyOption, setActiveSafetyOption] = useState(0)
   const [activeSidewalkOption, setActiveSidewalkOption] = useState(0)
   const [activeCrossingOption, setActiveCrossingOption] = useState(0)
@@ -318,8 +311,7 @@ function Survey({
   const crossingSupportOtherTextRef = useRef<HTMLInputElement>(null)
   const contrastOtherTextRef = useRef<HTMLInputElement>(null)
   const mobilityAidOtherTextRef = useRef<HTMLInputElement>(null)
-  const pageHeadingRef = useRef<HTMLHeadingElement>(null)
-  const previousPageRef = useRef(currentPage)
+  const noticeRef = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     if (safetyChoice === 'other') {
@@ -368,14 +360,10 @@ function Survey({
   }, [mobilityAidChoices, focusMobilityAidOther])
 
   useEffect(() => {
-    if (previousPageRef.current === currentPage) return
-    if (currentPage === 2) {
-      pageHeadingRef.current?.focus()
-    } else {
-      headingRef.current?.focus()
+    if (notice) {
+      noticeRef.current?.focus()
     }
-    previousPageRef.current = currentPage
-  }, [currentPage, headingRef])
+  }, [notice])
 
   function toggleInjury(value: string) {
     setInjuryChoices((current) =>
@@ -463,15 +451,12 @@ function Survey({
     return true
   }
 
-  function handleNextPage() {
-    if (validateFirstPage()) {
-      setCurrentPage(2)
-    }
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setNotice('')
+    if (!validateFirstPage()) {
+      return
+    }
     const nextErrors: Record<string, string> = {}
     if (!genderChoice) {
       nextErrors.gender = 'יש לבחור תשובה לשאלה זו.'
@@ -590,7 +575,6 @@ function Survey({
     setMobilityAidOtherText('')
     setFocusGroupContact('')
     setErrors({})
-    setCurrentPage(1)
     setNotice('התשובות נשלחו בהצלחה. תודה שהשתתפת!')
   }
 
@@ -613,13 +597,18 @@ function Survey({
         השאלון מנוסח בלשון זכר מטעמי נוחות אך מיועד לכל המינים.
       </p>
       {notice && (
-        <p className="notice" role="status" aria-live="polite">
+        <p
+          ref={noticeRef}
+          className="notice"
+          role="alert"
+          aria-live="assertive"
+          tabIndex={-1}
+        >
           {notice}
         </p>
       )}
 
       <form onSubmit={handleSubmit} noValidate>
-        <div hidden={currentPage !== 1}>
           <fieldset
             className="question"
             aria-describedby={errors.feeling_safe ? 'safe-error' : undefined}
@@ -1233,10 +1222,8 @@ function Survey({
               </p>
             )}
           </fieldset>
-        </div>
 
-        <div hidden={currentPage !== 2}>
-          <h2 ref={pageHeadingRef} tabIndex={0}>
+          <h2 tabIndex={0}>
             פרטים על עצמך
           </h2>
           <fieldset
@@ -1558,30 +1545,9 @@ function Survey({
               />
             </div>
           </fieldset>
-        </div>
-
-        {currentPage === 1 ? (
-          <button
-            className="primary-button"
-            type="button"
-            onClick={handleNextPage}
-          >
-            מעבר לעמוד הבא
-          </button>
-        ) : (
-          <div className="pagination">
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() => setCurrentPage(1)}
-            >
-              חזרה לעמוד הקודם
-            </button>
-            <button className="primary-button" type="submit" disabled={submitting}>
-              {submitting ? 'שולח תשובות…' : 'שליחת השאלון'}
-            </button>
-          </div>
-        )}
+        <button className="primary-button" type="submit" disabled={submitting}>
+          {submitting ? 'שולח תשובות…' : 'שליחת השאלון'}
+        </button>
       </form>
     </section>
   )
